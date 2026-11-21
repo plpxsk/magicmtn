@@ -1094,15 +1094,39 @@ pub async fn dispatch_store(
     timeout: Duration,
     cleanup: bool,
 ) -> anyhow::Result<ProviderValue> {
-    dispatch_prepared(
-        store, registry, binding, scope, operation, timeout, cleanup, None,
+    dispatch_with_image(
+        store,
+        registry,
+        binding,
+        scope,
+        operation,
+        timeout,
+        DispatchOptions {
+            cleanup,
+            image: None,
+            admission: None,
+        },
     )
     .await
 }
 
+/// A host-verified image overrides only the exact reference used by this create.
+pub struct PreparedImage {
+    pub connection_id: Uuid,
+    pub generation: i64,
+    pub reference: String,
+    pub resource: String,
+}
+
+pub(crate) struct DispatchOptions<'a> {
+    pub cleanup: bool,
+    pub image: Option<&'a PreparedImage>,
+    pub admission: Option<magicmtn_provider_framework::host::CredentialAdmission>,
+}
+
 #[expect(
     clippy::too_many_arguments,
-    reason = "Dispatch with the frozen resource identity and credential admission"
+    reason = "Dispatch with frozen credential admission"
 )]
 pub(crate) async fn dispatch_prepared(
     store: &crate::sandbox_storage::Store,
@@ -1112,9 +1136,34 @@ pub(crate) async fn dispatch_prepared(
     operation: Operation,
     timeout: Duration,
     cleanup: bool,
-    prepared: Option<magicmtn_provider_framework::host::CredentialAdmission>,
+    admission: Option<magicmtn_provider_framework::host::CredentialAdmission>,
 ) -> anyhow::Result<ProviderValue> {
-    store.validate_binding(binding, cleanup).await?;
+    dispatch_with_image(
+        store,
+        registry,
+        binding,
+        scope,
+        operation,
+        timeout,
+        DispatchOptions {
+            cleanup,
+            image: None,
+            admission,
+        },
+    )
+    .await
+}
+
+pub(crate) async fn dispatch_with_image(
+    store: &crate::sandbox_storage::Store,
+    registry: &Registry,
+    binding: &Binding,
+    scope: &str,
+    operation: Operation,
+    timeout: Duration,
+    options: DispatchOptions<'_>,
+) -> anyhow::Result<ProviderValue> {
+    store.validate_binding(binding, options.cleanup).await?;
     ensure!(
         binding.manifest.capabilities.supports(&operation),
         "unsupported provider operation"
@@ -1141,15 +1190,20 @@ pub(crate) async fn dispatch_prepared(
             );
         }
     }
-    let admitted = match prepared {
+    let admitted = match options.admission {
         Some(admission) => Some(admission),
         None => admit_credential(registry, binding)?,
     };
+    let mut configuration = binding.configuration.clone();
+    if let Some(image) = options.image {
+        let (key, value) = prepared_image_configuration(binding, &operation, image)?;
+        configuration.insert(key.into(), value);
+    }
     let prepared = if let Some(admission) = admitted {
         let client_scope = format!("{scope}:{}:{}", binding.connection_id, binding.generation);
         Some(
             registry
-                .prepared_client(admission, &client_scope, &binding.configuration)
+                .prepared_client(admission, &client_scope, &configuration)
                 .await
                 .map_err(|_| CredentialUnavailable)?,
         )
@@ -1169,7 +1223,18 @@ pub(crate) async fn dispatch_prepared(
     }
     let result = match prepared {
         Some(client) => client.call(operation, timeout).await,
-        None => dispatch_once(store, registry, binding, scope, operation, timeout).await,
+        None => {
+            dispatch_once(
+                store,
+                registry,
+                binding,
+                scope,
+                operation,
+                timeout,
+                options.image,
+            )
+            .await
+        }
     };
     if let Some(kind) = kind {
         store
@@ -1179,6 +1244,30 @@ pub(crate) async fn dispatch_prepared(
     result
 }
 
+fn prepared_image_configuration(
+    binding: &Binding,
+    operation: &Operation,
+    image: &PreparedImage,
+) -> anyhow::Result<(&'static str, String)> {
+    ensure!(
+        binding.connection_id == image.connection_id && binding.generation == image.generation,
+        "prepared image does not match binding"
+    );
+    ensure!(
+        matches!(operation, Operation::SandboxCreate { template, .. }
+        if template.strip_prefix("image:").and_then(|s| s.split_once('|')).map_or(
+            template.strip_prefix("image:"), |(reference, _)| Some(reference)) == Some(image.reference.as_str())),
+        "prepared image does not match request"
+    );
+    let key = match binding.pin.name.as_str() {
+        "modal" => "MAGICMTN_MODAL_PREPARED_IMAGES",
+        "e2b" => "MAGICMTN_E2B_TEMPLATES",
+        "boat" => "MAGICMTN_BOAT_SNAPSHOTS",
+        _ => anyhow::bail!("unsupported prepared image provider"),
+    };
+    Ok((key, json!({&image.reference: &image.resource}).to_string()))
+}
+
 async fn dispatch_once(
     store: &crate::sandbox_storage::Store,
     registry: &Registry,
@@ -1186,6 +1275,7 @@ async fn dispatch_once(
     scope: &str,
     operation: Operation,
     timeout: Duration,
+    prepared: Option<&PreparedImage>,
 ) -> anyhow::Result<ProviderValue> {
     if binding.runner_id.is_some() {
         match store {
@@ -1197,7 +1287,11 @@ async fn dispatch_once(
             _ => anyhow::bail!("local connections cannot use remote runners"),
         }
     }
-    let environment = environment(binding)?;
+    let mut environment = environment(binding)?;
+    if let Some(image) = prepared {
+        let (key, value) = prepared_image_configuration(binding, &operation, image)?;
+        environment.values.insert(key.into(), value);
+    }
     // Scope includes immutable connection generation to avoid cross-account clients.
     let scope = format!("{scope}:{}:{}", binding.connection_id, binding.generation);
     registry
@@ -1293,6 +1387,63 @@ mod tests {
             .is_err());
         }
         assert!(apply_managed_configuration("modal", &mut saved.clone(), &current).is_err());
+    }
+
+    #[test]
+    fn prepared_image_is_scoped_to_connection_generation_and_reference() {
+        let binding = Binding {
+            connection_id: Uuid::new_v4(),
+            organization_id: Uuid::new_v4(),
+            generation: 1,
+            connection_ref: "connection:test".into(),
+            pin: Pin {
+                name: "e2b".into(),
+                version: "0.2.0".into(),
+                sha256: "abc".into(),
+            },
+            manifest: ProviderManifest {
+                credential: None,
+                manifest_version: 1,
+                provider_version: "0.2.0".into(),
+                capabilities: magicmtn_sdk::plugin::Capabilities::sandbox(vec![
+                    magicmtn_sdk::plugin::SandboxOperation::Create,
+                    magicmtn_sdk::plugin::SandboxOperation::ExecBounded,
+                    magicmtn_sdk::plugin::SandboxOperation::Terminate,
+                ]),
+            },
+            configuration: BTreeMap::from([(
+                "MAGICMTN_E2B_TEMPLATES".into(),
+                "{\"123456789012.dkr.ecr.us-east-2.amazonaws.com/app@sha256:abc\":\"template-id\"}"
+                    .into(),
+            )]),
+            credential_mode: "managed".into(),
+            credential_ref: Some("managed:e2b".into()),
+            runner_id: None,
+        };
+        let mut image = PreparedImage {
+            connection_id: binding.connection_id,
+            generation: binding.generation,
+            reference: "repo@sha256:old".into(),
+            resource: "verified".into(),
+        };
+        let operation = Operation::SandboxCreate {
+            template: "image:repo@sha256:old|workspace".into(),
+            ttl_seconds: None,
+        };
+        let (key, value) = prepared_image_configuration(&binding, &operation, &image).unwrap();
+        assert_eq!(key, "MAGICMTN_E2B_TEMPLATES");
+        assert_eq!(
+            serde_json::from_str::<Value>(&value).unwrap(),
+            json!({"repo@sha256:old": "verified"})
+        );
+        image.generation += 1;
+        assert!(prepared_image_configuration(&binding, &operation, &image).is_err());
+        image.generation = binding.generation;
+        image.connection_id = Uuid::new_v4();
+        assert!(prepared_image_configuration(&binding, &operation, &image).is_err());
+        image.connection_id = binding.connection_id;
+        image.reference = "repo@sha256:other".into();
+        assert!(prepared_image_configuration(&binding, &operation, &image).is_err());
     }
 
     #[test]
