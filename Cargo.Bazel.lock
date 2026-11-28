@@ -1,5 +1,5 @@
 {
-  "checksum": "cf90f5657bcd8786da1a3adcf935daf52e70107f4d76ba0406ab0e89cd367288",
+  "checksum": "32a3b30a49a7134e0fabeb00065b390630c24735b435a3e143a259df24736b70",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -40,17 +40,13 @@
     "cfg(all(target_arch = \"loongarch64\", target_os = \"linux\"))": [],
     "cfg(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\")))": [],
     "cfg(all(target_arch = \"wasm32\", target_os = \"unknown\"))": [],
-    "cfg(all(target_arch = \"wasm32\", target_os = \"wasi\"))": [],
     "cfg(all(target_arch = \"x86\", target_env = \"gnu\", not(target_abi = \"llvm\"), not(windows_raw_dylib)))": [],
-    "cfg(all(target_arch = \"x86\", target_env = \"gnu\", not(windows_raw_dylib)))": [],
     "cfg(all(target_arch = \"x86\", target_env = \"msvc\", not(windows_raw_dylib)))": [],
     "cfg(all(target_arch = \"x86_64\", target_env = \"gnu\", not(target_abi = \"llvm\"), not(windows_raw_dylib)))": [
       "x86_64-unknown-linux-gnu"
     ],
-    "cfg(all(target_arch = \"x86_64\", target_env = \"msvc\", not(windows_raw_dylib)))": [],
     "cfg(all(target_family = \"wasm\", target_os = \"unknown\"))": [],
     "cfg(all(target_os = \"emscripten\", wasm_bindgen_unstable_tokio))": [],
-    "cfg(all(target_os = \"redox\", not(target_arch = \"wasm32\")))": [],
     "cfg(all(target_os = \"uefi\", getrandom_backend = \"efi_rng\"))": [],
     "cfg(all(unix, not(target_os = \"android\"), not(target_vendor = \"apple\"), not(target_arch = \"wasm32\")))": [
       "aarch64-unknown-linux-gnu",
@@ -1251,35 +1247,6 @@
       ],
       "version": "0.23.1"
     },
-    "base64ct 1.8.3": {
-      "common_attrs": {
-        "edition": "2024"
-      },
-      "library_target_name": "base64ct",
-      "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "base64ct",
-      "package_url": "https://github.com/RustCrypto/formats",
-      "repository": {
-        "Http": {
-          "sha256": "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06",
-          "url": "https://static.crates.io/crates/base64ct/1.8.3/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "base64ct",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "1.8.3"
-    },
     "basic-toml 0.1.10": {
       "common_attrs": {
         "deps": [
@@ -1381,6 +1348,41 @@
         }
       ],
       "version": "0.10.4"
+    },
+    "block-buffer 0.12.1": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "hybrid-array 0.4.15",
+            "target": "hybrid_array"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "block_buffer",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "block-buffer",
+      "package_url": "https://github.com/RustCrypto/utils",
+      "repository": {
+        "Http": {
+          "sha256": "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa",
+          "url": "https://static.crates.io/crates/block-buffer/0.12.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "block_buffer",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.12.1"
     },
     "bumpalo 3.20.3": {
       "common_attrs": {
@@ -1945,6 +1947,35 @@
       ],
       "version": "0.1.58"
     },
+    "cmov 0.5.4": {
+      "common_attrs": {
+        "edition": "2024"
+      },
+      "library_target_name": "cmov",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "cmov",
+      "package_url": "https://github.com/RustCrypto/utils",
+      "repository": {
+        "Http": {
+          "sha256": "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a",
+          "url": "https://static.crates.io/crates/cmov/0.5.4/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "cmov",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.5.4"
+    },
     "colorchoice 1.0.5": {
       "common_attrs": {
         "edition": "2021"
@@ -2007,35 +2038,6 @@
         }
       ],
       "version": "4.6.9"
-    },
-    "const-oid 0.9.6": {
-      "common_attrs": {
-        "edition": "2021"
-      },
-      "library_target_name": "const_oid",
-      "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "const-oid",
-      "package_url": "https://github.com/RustCrypto/formats/tree/master/const-oid",
-      "repository": {
-        "Http": {
-          "sha256": "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8",
-          "url": "https://static.crates.io/crates/const-oid/0.9.6/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "const_oid",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.9.6"
     },
     "convert_case 0.10.0": {
       "common_attrs": {
@@ -2611,6 +2613,76 @@
       ],
       "version": "0.1.7"
     },
+    "crypto-common 0.2.2": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "hybrid-array 0.4.15",
+            "target": "hybrid_array"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "crypto_common",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "crypto-common",
+      "package_url": "https://github.com/RustCrypto/traits",
+      "repository": {
+        "Http": {
+          "sha256": "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453",
+          "url": "https://static.crates.io/crates/crypto-common/0.2.2/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "crypto_common",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.2.2"
+    },
+    "ctutils 0.4.4": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "cmov 0.5.4",
+            "target": "cmov"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "ctutils",
+      "license": "Apache-2.0 OR MIT",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "ctutils",
+      "package_url": "https://github.com/RustCrypto/utils",
+      "repository": {
+        "Http": {
+          "sha256": "12218662ccac37d9714f2191252553d67585b97df8c839cbe49e0bde278dc865",
+          "url": "https://static.crates.io/crates/ctutils/0.4.4/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "ctutils",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.4.4"
+    },
     "data-encoding 2.11.1": {
       "common_attrs": {
         "crate_features": [
@@ -2684,35 +2756,6 @@
         }
       ],
       "version": "0.8.0"
-    },
-    "der 0.7.10": {
-      "common_attrs": {
-        "edition": "2021"
-      },
-      "library_target_name": "der",
-      "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "der",
-      "package_url": "https://github.com/RustCrypto/formats/tree/master/der",
-      "repository": {
-        "Http": {
-          "sha256": "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb",
-          "url": "https://static.crates.io/crates/der/0.7.10/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "der",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.7.10"
     },
     "deranged 0.5.8": {
       "common_attrs": {
@@ -2842,9 +2885,7 @@
           "block-buffer",
           "core-api",
           "default",
-          "mac",
-          "std",
-          "subtle"
+          "std"
         ],
         "deps": [
           {
@@ -2854,10 +2895,6 @@
           {
             "id": "crypto-common 0.1.7",
             "target": "crypto_common"
-          },
-          {
-            "id": "subtle 2.6.1",
-            "target": "subtle"
           }
         ],
         "edition": "2018"
@@ -2886,6 +2923,55 @@
         }
       ],
       "version": "0.10.7"
+    },
+    "digest 0.11.3": {
+      "common_attrs": {
+        "crate_features": [
+          "block-api",
+          "default",
+          "mac"
+        ],
+        "deps": [
+          {
+            "id": "block-buffer 0.12.1",
+            "target": "block_buffer"
+          },
+          {
+            "alias": "common",
+            "id": "crypto-common 0.2.2",
+            "target": "crypto_common"
+          },
+          {
+            "id": "ctutils 0.4.4",
+            "target": "ctutils"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "digest",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "digest",
+      "package_url": "https://github.com/RustCrypto/traits",
+      "repository": {
+        "Http": {
+          "sha256": "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2",
+          "url": "https://static.crates.io/crates/digest/0.11.3/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "digest",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.11.3"
     },
     "displaydoc 0.2.7": {
       "common_attrs": {
@@ -3157,29 +3243,25 @@
       ],
       "version": "0.3.14"
     },
-    "etcetera 0.8.0": {
+    "etcetera 0.11.0": {
       "common_attrs": {
         "deps": {
           "common": [
             {
               "id": "cfg-if 1.0.5",
               "target": "cfg_if"
-            },
-            {
-              "id": "home 0.5.12",
-              "target": "home"
             }
           ],
           "selects": {
             "cfg(windows)": [
               {
-                "id": "windows-sys 0.48.0",
+                "id": "windows-sys 0.61.2",
                 "target": "windows_sys"
               }
             ]
           }
         },
-        "edition": "2018"
+        "edition": "2024"
       },
       "library_target_name": "etcetera",
       "license": "MIT OR Apache-2.0",
@@ -3192,8 +3274,8 @@
       "package_url": "https://github.com/lunacookies/etcetera",
       "repository": {
         "Http": {
-          "sha256": "136d1b5283a1ab77bd9257427ffd09d8667ced0570b6f938942bc7568ed5b943",
-          "url": "https://static.crates.io/crates/etcetera/0.8.0/download"
+          "sha256": "de48cc4d1c1d97a20fd819def54b890cadde72ed3ad0c614822a0a433361be96",
+          "url": "https://static.crates.io/crates/etcetera/0.11.0/download"
         }
       },
       "targets": [
@@ -3204,7 +3286,7 @@
           }
         }
       ],
-      "version": "0.8.0"
+      "version": "0.11.0"
     },
     "event-listener 5.4.2": {
       "common_attrs": {
@@ -3404,7 +3486,7 @@
       ],
       "version": "1.1.10"
     },
-    "flume 0.11.1": {
+    "flume 0.12.0": {
       "common_attrs": {
         "crate_features": [
           "async",
@@ -3439,8 +3521,8 @@
       "package_url": "https://github.com/zesterer/flume",
       "repository": {
         "Http": {
-          "sha256": "da0e4dd2a88388a1f4ccc7c9ce104604dab68d9f408dc34cd45823d5a9069095",
-          "url": "https://static.crates.io/crates/flume/0.11.1/download"
+          "sha256": "5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be",
+          "url": "https://static.crates.io/crates/flume/0.12.0/download"
         }
       },
       "targets": [
@@ -3451,7 +3533,7 @@
           }
         }
       ],
-      "version": "0.11.1"
+      "version": "0.12.0"
     },
     "fnv 1.0.7": {
       "common_attrs": {
@@ -3486,7 +3568,7 @@
       ],
       "version": "1.0.7"
     },
-    "foldhash 0.1.5": {
+    "foldhash 0.2.0": {
       "common_attrs": {
         "edition": "2021"
       },
@@ -3500,8 +3582,8 @@
       "package_url": "https://github.com/orlp/foldhash",
       "repository": {
         "Http": {
-          "sha256": "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2",
-          "url": "https://static.crates.io/crates/foldhash/0.1.5/download"
+          "sha256": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb",
+          "url": "https://static.crates.io/crates/foldhash/0.2.0/download"
         }
       },
       "targets": [
@@ -3512,9 +3594,9 @@
           }
         }
       ],
-      "version": "0.1.5"
+      "version": "0.2.0"
     },
-    "form_urlencoded 1.2.2": {
+    "form_urlencoded 1.2.3": {
       "common_attrs": {
         "crate_features": [
           "alloc",
@@ -3540,8 +3622,8 @@
       "package_url": "https://github.com/servo/rust-url",
       "repository": {
         "Http": {
-          "sha256": "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf",
-          "url": "https://static.crates.io/crates/form_urlencoded/1.2.2/download"
+          "sha256": "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e",
+          "url": "https://static.crates.io/crates/form_urlencoded/1.2.3/download"
         }
       },
       "targets": [
@@ -3552,7 +3634,7 @@
           }
         }
       ],
-      "version": "1.2.2"
+      "version": "1.2.3"
     },
     "fs_extra 1.3.0": {
       "common_attrs": {
@@ -4273,7 +4355,7 @@
       ],
       "version": "0.4.20"
     },
-    "hashbrown 0.15.5": {
+    "hashbrown 0.16.1": {
       "common_attrs": {
         "crate_features": [
           "allocator-api2",
@@ -4293,7 +4375,7 @@
             "target": "equivalent"
           },
           {
-            "id": "foldhash 0.1.5",
+            "id": "foldhash 0.2.0",
             "target": "foldhash"
           }
         ],
@@ -4310,8 +4392,8 @@
       "package_url": "https://github.com/rust-lang/hashbrown",
       "repository": {
         "Http": {
-          "sha256": "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1",
-          "url": "https://static.crates.io/crates/hashbrown/0.15.5/download"
+          "sha256": "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100",
+          "url": "https://static.crates.io/crates/hashbrown/0.16.1/download"
         }
       },
       "targets": [
@@ -4322,7 +4404,7 @@
           }
         }
       ],
-      "version": "0.15.5"
+      "version": "0.16.1"
     },
     "hashbrown 0.17.1": {
       "common_attrs": {
@@ -4353,15 +4435,15 @@
       ],
       "version": "0.17.1"
     },
-    "hashlink 0.10.0": {
+    "hashlink 0.11.1": {
       "common_attrs": {
         "deps": [
           {
-            "id": "hashbrown 0.15.5",
+            "id": "hashbrown 0.16.1",
             "target": "hashbrown"
           }
         ],
-        "edition": "2018"
+        "edition": "2021"
       },
       "library_target_name": "hashlink",
       "license": "MIT OR Apache-2.0",
@@ -4371,11 +4453,11 @@
         "MIT"
       ],
       "name": "hashlink",
-      "package_url": "https://github.com/kyren/hashlink",
+      "package_url": "https://github.com/djc/hashlink",
       "repository": {
         "Http": {
-          "sha256": "7382cf6263419f2d8df38c55d7da83da5c18aef87fc7a7fc1fb1e344edfe14c1",
-          "url": "https://static.crates.io/crates/hashlink/0.10.0/download"
+          "sha256": "824e001ac4f3012dd16a264bec811403a67ca9deb6c102fc5049b32c4574b35f",
+          "url": "https://static.crates.io/crates/hashlink/0.11.1/download"
         }
       },
       "targets": [
@@ -4386,7 +4468,7 @@
           }
         }
       ],
-      "version": "0.10.0"
+      "version": "0.11.1"
     },
     "heck 0.5.0": {
       "common_attrs": {
@@ -4451,15 +4533,15 @@
       ],
       "version": "0.4.3"
     },
-    "hkdf 0.12.4": {
+    "hkdf 0.13.0": {
       "common_attrs": {
         "deps": [
           {
-            "id": "hmac 0.12.1",
+            "id": "hmac 0.13.0",
             "target": "hmac"
           }
         ],
-        "edition": "2018"
+        "edition": "2024"
       },
       "library_target_name": "hkdf",
       "license": "MIT OR Apache-2.0",
@@ -4472,8 +4554,8 @@
       "package_url": "https://github.com/RustCrypto/KDFs/",
       "repository": {
         "Http": {
-          "sha256": "7b5f8eb2ad728638ea2c7d47a21db23b7b58a72ed6a38256b8a1849f15fbbdf7",
-          "url": "https://static.crates.io/crates/hkdf/0.12.4/download"
+          "sha256": "4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018",
+          "url": "https://static.crates.io/crates/hkdf/0.13.0/download"
         }
       },
       "targets": [
@@ -4484,20 +4566,17 @@
           }
         }
       ],
-      "version": "0.12.4"
+      "version": "0.13.0"
     },
-    "hmac 0.12.1": {
+    "hmac 0.13.0": {
       "common_attrs": {
-        "crate_features": [
-          "reset"
-        ],
         "deps": [
           {
-            "id": "digest 0.10.7",
+            "id": "digest 0.11.3",
             "target": "digest"
           }
         ],
-        "edition": "2018"
+        "edition": "2024"
       },
       "library_target_name": "hmac",
       "license": "MIT OR Apache-2.0",
@@ -4510,8 +4589,8 @@
       "package_url": "https://github.com/RustCrypto/MACs",
       "repository": {
         "Http": {
-          "sha256": "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e",
-          "url": "https://static.crates.io/crates/hmac/0.12.1/download"
+          "sha256": "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f",
+          "url": "https://static.crates.io/crates/hmac/0.13.0/download"
         }
       },
       "targets": [
@@ -4522,47 +4601,7 @@
           }
         }
       ],
-      "version": "0.12.1"
-    },
-    "home 0.5.12": {
-      "common_attrs": {
-        "deps": {
-          "common": [],
-          "selects": {
-            "cfg(windows)": [
-              {
-                "id": "windows-sys 0.61.2",
-                "target": "windows_sys"
-              }
-            ]
-          }
-        },
-        "edition": "2024"
-      },
-      "library_target_name": "home",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "home",
-      "package_url": "https://github.com/rust-lang/cargo",
-      "repository": {
-        "Http": {
-          "sha256": "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d",
-          "url": "https://static.crates.io/crates/home/0.5.12/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "home",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.5.12"
+      "version": "0.13.0"
     },
     "http 1.5.0": {
       "common_attrs": {
@@ -4769,6 +4808,41 @@
         }
       ],
       "version": "1.0.3"
+    },
+    "hybrid-array 0.4.15": {
+      "common_attrs": {
+        "deps": [
+          {
+            "id": "typenum 1.20.1",
+            "target": "typenum"
+          }
+        ],
+        "edition": "2024"
+      },
+      "library_target_name": "hybrid_array",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "hybrid-array",
+      "package_url": "https://github.com/RustCrypto/hybrid-array",
+      "repository": {
+        "Http": {
+          "sha256": "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17",
+          "url": "https://static.crates.io/crates/hybrid-array/0.4.15/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "hybrid_array",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.4.15"
     },
     "hyper 1.11.1": {
       "common_attrs": {
@@ -6134,52 +6208,8 @@
       ],
       "version": "0.2.190"
     },
-    "libm 0.2.16": {
-      "build_script_attrs": {},
-      "common_attrs": {
-        "edition": "2021",
-        "extra_deps": [
-          ":build_script_build"
-        ]
-      },
-      "library_target_name": "libm",
-      "license": "MIT",
-      "license_file": "LICENSE.txt",
-      "license_ids": [
-        "MIT"
-      ],
-      "name": "libm",
-      "package_url": "https://github.com/rust-lang/compiler-builtins",
-      "repository": {
-        "Http": {
-          "sha256": "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981",
-          "url": "https://static.crates.io/crates/libm/0.2.16/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "libm",
-            "crate_root": "src/lib.rs"
-          }
-        },
-        {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
-        }
-      ],
-      "version": "0.2.16"
-    },
     "libredox 0.1.25": {
       "common_attrs": {
-        "deps": [
-          {
-            "id": "redox_syscall 0.9.4",
-            "target": "syscall"
-          }
-        ],
         "edition": "2021"
       },
       "library_target_name": "libredox",
@@ -6206,7 +6236,7 @@
       ],
       "version": "0.1.25"
     },
-    "libsqlite3-sys 0.30.1": {
+    "libsqlite3-sys 0.39.1": {
       "build_script_attrs": {
         "deps": [
           {
@@ -6233,7 +6263,7 @@
           "unlock_notify",
           "vcpkg"
         ],
-        "edition": "2021",
+        "edition": "2024",
         "extra_deps": [
           ":build_script_build"
         ]
@@ -6248,8 +6278,8 @@
       "package_url": "https://github.com/rusqlite/rusqlite",
       "repository": {
         "Http": {
-          "sha256": "2e99fb7a497b1e3339bc746195567ed8d3e24945ecd636e3619d20b9de9e9149",
-          "url": "https://static.crates.io/crates/libsqlite3-sys/0.30.1/download"
+          "sha256": "14a5f01b87b92705d07b433c06f96cbc764637d81a0bffb5734ce17cf0f9a2b3",
+          "url": "https://static.crates.io/crates/libsqlite3-sys/0.39.1/download"
         }
       },
       "targets": [
@@ -6266,7 +6296,7 @@
           }
         }
       ],
-      "version": "0.30.1"
+      "version": "0.39.1"
     },
     "linux-raw-sys 0.12.1": {
       "common_attrs": {
@@ -6485,7 +6515,7 @@
       ],
       "version": "0.1.0"
     },
-    "magicmtn-cli 3.1.0": {
+    "magicmtn-cli 1.1.2": {
       "common_attrs": {
         "deps": [
           {
@@ -6580,7 +6610,7 @@
       "name": "magicmtn-cli",
       "repository": null,
       "targets": [],
-      "version": "3.1.0"
+      "version": "1.1.2"
     },
     "magicmtn-contracts 0.1.0": {
       "common_attrs": {
@@ -6683,7 +6713,7 @@
             "target": "sha2"
           },
           {
-            "id": "sqlx 0.8.6",
+            "id": "sqlx 0.9.1",
             "target": "sqlx"
           },
           {
@@ -6780,7 +6810,7 @@
             "target": "sha2"
           },
           {
-            "id": "sqlx 0.8.6",
+            "id": "sqlx 0.9.1",
             "target": "sqlx"
           },
           {
@@ -6790,6 +6820,10 @@
           {
             "id": "tokio 1.53.2",
             "target": "tokio"
+          },
+          {
+            "id": "tracing 0.1.44",
+            "target": "tracing"
           },
           {
             "id": "tracing-subscriber 0.3.23",
@@ -7002,7 +7036,7 @@
       ],
       "version": "0.7.3"
     },
-    "md-5 0.10.6": {
+    "md-5 0.11.0": {
       "common_attrs": {
         "deps": [
           {
@@ -7010,11 +7044,11 @@
             "target": "cfg_if"
           },
           {
-            "id": "digest 0.10.7",
+            "id": "digest 0.11.3",
             "target": "digest"
           }
         ],
-        "edition": "2018"
+        "edition": "2024"
       },
       "library_target_name": "md5",
       "license": "MIT OR Apache-2.0",
@@ -7027,8 +7061,8 @@
       "package_url": "https://github.com/RustCrypto/hashes",
       "repository": {
         "Http": {
-          "sha256": "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf",
-          "url": "https://static.crates.io/crates/md-5/0.10.6/download"
+          "sha256": "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98",
+          "url": "https://static.crates.io/crates/md-5/0.11.0/download"
         }
       },
       "targets": [
@@ -7039,7 +7073,7 @@
           }
         }
       ],
-      "version": "0.10.6"
+      "version": "0.11.0"
     },
     "memchr 2.8.3": {
       "common_attrs": {
@@ -7257,71 +7291,6 @@
       ],
       "version": "0.50.3"
     },
-    "num-bigint-dig 0.8.6": {
-      "build_script_attrs": {},
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "lazy_static 1.5.1",
-            "target": "lazy_static"
-          },
-          {
-            "id": "libm 0.2.16",
-            "target": "libm"
-          },
-          {
-            "id": "num-integer 0.1.47",
-            "target": "num_integer"
-          },
-          {
-            "id": "num-iter 0.1.46",
-            "target": "num_iter"
-          },
-          {
-            "id": "num-traits 0.2.19",
-            "target": "num_traits"
-          },
-          {
-            "id": "smallvec 1.16.2",
-            "target": "smallvec"
-          }
-        ],
-        "edition": "2021",
-        "extra_deps": [
-          ":build_script_build"
-        ]
-      },
-      "library_target_name": "num_bigint_dig",
-      "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "num-bigint-dig",
-      "package_url": "https://github.com/dignifiedquire/num-bigint",
-      "repository": {
-        "Http": {
-          "sha256": "e661dda6640fad38e827a6d4a310ff4763082116fe217f279885c97f511bb0b7",
-          "url": "https://static.crates.io/crates/num-bigint-dig/0.8.6/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "num_bigint_dig",
-            "crate_root": "src/lib.rs"
-          }
-        },
-        {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
-        }
-      ],
-      "version": "0.8.6"
-    },
     "num-conv 0.2.2": {
       "common_attrs": {
         "edition": "2021"
@@ -7350,80 +7319,6 @@
         }
       ],
       "version": "0.2.2"
-    },
-    "num-integer 0.1.47": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "num-traits 0.2.19",
-            "target": "num_traits"
-          }
-        ],
-        "edition": "2018"
-      },
-      "library_target_name": "num_integer",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "num-integer",
-      "package_url": "https://github.com/rust-num/num-integer",
-      "repository": {
-        "Http": {
-          "sha256": "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b",
-          "url": "https://static.crates.io/crates/num-integer/0.1.47/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "num_integer",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.1.47"
-    },
-    "num-iter 0.1.46": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "num-integer 0.1.47",
-            "target": "num_integer"
-          },
-          {
-            "id": "num-traits 0.2.19",
-            "target": "num_traits"
-          }
-        ],
-        "edition": "2018"
-      },
-      "library_target_name": "num_iter",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "num-iter",
-      "package_url": "https://github.com/rust-num/num-iter",
-      "repository": {
-        "Http": {
-          "sha256": "c92800bd69a1eac91786bcfe9da64a897eb72911b8dc3095decbd07429e8048b",
-          "url": "https://static.crates.io/crates/num-iter/0.1.46/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "num_iter",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.1.46"
     },
     "num-traits 0.2.19": {
       "build_script_attrs": {
@@ -7473,6 +7368,88 @@
         }
       ],
       "version": "0.2.19"
+    },
+    "objc2-core-foundation 0.3.2": {
+      "common_attrs": {
+        "crate_features": [
+          "CFArray",
+          "CFDictionary",
+          "CFError",
+          "CFRunLoop",
+          "CFString",
+          "bitflags"
+        ],
+        "deps": [
+          {
+            "id": "bitflags 2.13.2",
+            "target": "bitflags"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "objc2_core_foundation",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT",
+        "Zlib"
+      ],
+      "name": "objc2-core-foundation",
+      "package_url": "https://github.com/madsmtm/objc2",
+      "repository": {
+        "Http": {
+          "sha256": "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536",
+          "url": "https://static.crates.io/crates/objc2-core-foundation/0.3.2/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "objc2_core_foundation",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.3.2"
+    },
+    "objc2-system-configuration 0.3.2": {
+      "common_attrs": {
+        "crate_features": [
+          "SCDynamicStore",
+          "SCDynamicStoreCopySpecific"
+        ],
+        "deps": [
+          {
+            "id": "objc2-core-foundation 0.3.2",
+            "target": "objc2_core_foundation"
+          }
+        ],
+        "edition": "2021"
+      },
+      "library_target_name": "objc2_system_configuration",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT",
+        "Zlib"
+      ],
+      "name": "objc2-system-configuration",
+      "package_url": "https://github.com/madsmtm/objc2",
+      "repository": {
+        "Http": {
+          "sha256": "7216bd11cbda54ccabcab84d523dc93b858ec75ecfb3a7d89513fa22464da396",
+          "url": "https://static.crates.io/crates/objc2-system-configuration/0.3.2/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "objc2_system_configuration",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.3.2"
     },
     "once_cell 1.21.4": {
       "common_attrs": {
@@ -7709,41 +7686,6 @@
       ],
       "version": "0.9.12"
     },
-    "pem-rfc7468 0.7.0": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "base64ct 1.8.3",
-            "target": "base64ct"
-          }
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "pem_rfc7468",
-      "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "pem-rfc7468",
-      "package_url": "https://github.com/RustCrypto/formats/tree/master/pem-rfc7468",
-      "repository": {
-        "Http": {
-          "sha256": "88b39c9bfcfc231068454382784bb460aae594343fb030d46e9f50a645418412",
-          "url": "https://static.crates.io/crates/pem-rfc7468/0.7.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "pem_rfc7468",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.7.0"
-    },
     "percent-encoding 2.3.2": {
       "common_attrs": {
         "crate_features": [
@@ -7807,84 +7749,6 @@
       ],
       "version": "0.2.17"
     },
-    "pkcs1 0.7.5": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "der 0.7.10",
-            "target": "der"
-          },
-          {
-            "id": "spki 0.7.3",
-            "target": "spki"
-          }
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "pkcs1",
-      "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "pkcs1",
-      "package_url": "https://github.com/RustCrypto/formats/tree/master/pkcs1",
-      "repository": {
-        "Http": {
-          "sha256": "c8ffb9f10fa047879315e6625af03c164b16962a5368d724ed16323b68ace47f",
-          "url": "https://static.crates.io/crates/pkcs1/0.7.5/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "pkcs1",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.7.5"
-    },
-    "pkcs8 0.10.2": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "der 0.7.10",
-            "target": "der"
-          },
-          {
-            "id": "spki 0.7.3",
-            "target": "spki"
-          }
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "pkcs8",
-      "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "pkcs8",
-      "package_url": "https://github.com/RustCrypto/formats/tree/master/pkcs8",
-      "repository": {
-        "Http": {
-          "sha256": "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7",
-          "url": "https://static.crates.io/crates/pkcs8/0.10.2/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "pkcs8",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.10.2"
-    },
     "pkg-config 0.3.34": {
       "common_attrs": {
         "edition": "2021"
@@ -7913,35 +7777,6 @@
         }
       ],
       "version": "0.3.34"
-    },
-    "plain 0.2.3": {
-      "common_attrs": {
-        "edition": "2015"
-      },
-      "library_target_name": "plain",
-      "license": "MIT/Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "plain",
-      "package_url": "https://github.com/randomites/plain",
-      "repository": {
-        "Http": {
-          "sha256": "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6",
-          "url": "https://static.crates.io/crates/plain/0.2.3/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "plain",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.2.3"
     },
     "potential_utf 0.1.6": {
       "common_attrs": {
@@ -8717,40 +8552,6 @@
       ],
       "version": "0.5.18"
     },
-    "redox_syscall 0.9.4": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "bitflags 2.13.2",
-            "target": "bitflags"
-          }
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "syscall",
-      "license": "MIT",
-      "license_file": "LICENSE",
-      "license_ids": [
-        "MIT"
-      ],
-      "name": "redox_syscall",
-      "package_url": "https://gitlab.redox-os.org/redox-os/kernel",
-      "repository": {
-        "Http": {
-          "sha256": "737970939a87c6fa31e7acad13307bccbb017a073b695b6089a2c484f929e20e",
-          "url": "https://static.crates.io/crates/redox_syscall/0.9.4/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "syscall",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.9.4"
-    },
     "reqwest 0.12.28": {
       "common_attrs": {
         "crate_features": [
@@ -8819,7 +8620,7 @@
               "target": "tokio_rustls"
             },
             {
-              "id": "url 2.5.8",
+              "id": "url 2.5.9",
               "target": "url"
             },
             {
@@ -8946,7 +8747,7 @@
               "target": "sync_wrapper"
             },
             {
-              "id": "url 2.5.8",
+              "id": "url 2.5.9",
               "target": "url"
             }
           ],
@@ -9131,86 +8932,6 @@
         }
       ],
       "version": "0.17.14"
-    },
-    "rsa 0.9.10": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "const-oid 0.9.6",
-            "target": "const_oid"
-          },
-          {
-            "id": "digest 0.10.7",
-            "target": "digest"
-          },
-          {
-            "alias": "num_bigint",
-            "id": "num-bigint-dig 0.8.6",
-            "target": "num_bigint_dig"
-          },
-          {
-            "id": "num-integer 0.1.47",
-            "target": "num_integer"
-          },
-          {
-            "id": "num-traits 0.2.19",
-            "target": "num_traits"
-          },
-          {
-            "id": "pkcs1 0.7.5",
-            "target": "pkcs1"
-          },
-          {
-            "id": "pkcs8 0.10.2",
-            "target": "pkcs8"
-          },
-          {
-            "id": "rand_core 0.6.4",
-            "target": "rand_core"
-          },
-          {
-            "id": "signature 2.2.0",
-            "target": "signature"
-          },
-          {
-            "id": "spki 0.7.3",
-            "target": "spki"
-          },
-          {
-            "id": "subtle 2.6.1",
-            "target": "subtle"
-          },
-          {
-            "id": "zeroize 1.9.0",
-            "target": "zeroize"
-          }
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "rsa",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "rsa",
-      "package_url": "https://github.com/RustCrypto/RSA",
-      "repository": {
-        "Http": {
-          "sha256": "b8573f03f5883dcaebdfcf4725caa1ecb9c15b2ef50c43a07b816e06799bb12d",
-          "url": "https://static.crates.io/crates/rsa/0.9.10/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "rsa",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.9.10"
     },
     "rustc-hash 2.1.3": {
       "common_attrs": {
@@ -9418,7 +9139,7 @@
             "target": "rustls_pki_types"
           },
           {
-            "id": "rustls-webpki 0.103.15",
+            "id": "rustls-webpki 0.103.16",
             "target": "webpki"
           },
           {
@@ -9586,7 +9307,7 @@
                 "target": "rustls_native_certs"
               },
               {
-                "id": "rustls-webpki 0.103.15",
+                "id": "rustls-webpki 0.103.16",
                 "target": "webpki"
               }
             ],
@@ -9610,7 +9331,7 @@
             ],
             "cfg(target_arch = \"wasm32\")": [
               {
-                "id": "rustls-webpki 0.103.15",
+                "id": "rustls-webpki 0.103.16",
                 "target": "webpki"
               },
               {
@@ -9632,7 +9353,7 @@
                 "target": "rustls_platform_verifier_android"
               },
               {
-                "id": "rustls-webpki 0.103.15",
+                "id": "rustls-webpki 0.103.16",
                 "target": "webpki"
               }
             ],
@@ -9699,7 +9420,7 @@
       ],
       "version": "0.2.0"
     },
-    "rustls-webpki 0.103.15": {
+    "rustls-webpki 0.103.16": {
       "common_attrs": {
         "crate_features": [
           "alloc",
@@ -9733,8 +9454,8 @@
       "package_url": "https://github.com/rustls/webpki",
       "repository": {
         "Http": {
-          "sha256": "f3c3cf1d8b1e7d4927e2d154c3fcb02979afb9939629c62cd9048d4f07b60ac2",
-          "url": "https://static.crates.io/crates/rustls-webpki/0.103.15/download"
+          "sha256": "4443b1b6d39d7c663139942cc4558262562d2c84123bb6282ef177009ca8b281",
+          "url": "https://static.crates.io/crates/rustls-webpki/0.103.16/download"
         }
       },
       "targets": [
@@ -9745,7 +9466,7 @@
           }
         }
       ],
-      "version": "0.103.15"
+      "version": "0.103.16"
     },
     "rustversion 1.0.23": {
       "build_script_attrs": {},
@@ -10133,7 +9854,7 @@
             "target": "serde_json"
           },
           {
-            "id": "url 2.5.8",
+            "id": "url 2.5.9",
             "target": "url"
           }
         ],
@@ -10198,7 +9919,7 @@
             "target": "time"
           },
           {
-            "id": "url 2.5.8",
+            "id": "url 2.5.9",
             "target": "url"
           },
           {
@@ -10596,7 +10317,7 @@
       "common_attrs": {
         "deps": [
           {
-            "id": "form_urlencoded 1.2.2",
+            "id": "form_urlencoded 1.2.3",
             "target": "form_urlencoded"
           },
           {
@@ -10692,6 +10413,55 @@
       ],
       "version": "0.10.7"
     },
+    "sha1 0.11.0": {
+      "common_attrs": {
+        "deps": {
+          "common": [
+            {
+              "id": "cfg-if 1.0.5",
+              "target": "cfg_if"
+            },
+            {
+              "id": "digest 0.11.3",
+              "target": "digest"
+            }
+          ],
+          "selects": {
+            "cfg(any(target_arch = \"aarch64\", target_arch = \"x86\", target_arch = \"x86_64\"))": [
+              {
+                "id": "cpufeatures 0.3.1",
+                "target": "cpufeatures"
+              }
+            ]
+          }
+        },
+        "edition": "2024"
+      },
+      "library_target_name": "sha1",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "sha1",
+      "package_url": "https://github.com/RustCrypto/hashes",
+      "repository": {
+        "Http": {
+          "sha256": "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214",
+          "url": "https://static.crates.io/crates/sha1/0.11.0/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "sha1",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.11.0"
+    },
     "sha2 0.10.9": {
       "common_attrs": {
         "crate_features": [
@@ -10744,6 +10514,55 @@
         }
       ],
       "version": "0.10.9"
+    },
+    "sha2 0.11.1": {
+      "common_attrs": {
+        "deps": {
+          "common": [
+            {
+              "id": "cfg-if 1.0.5",
+              "target": "cfg_if"
+            },
+            {
+              "id": "digest 0.11.3",
+              "target": "digest"
+            }
+          ],
+          "selects": {
+            "cfg(any(target_arch = \"aarch64\", target_arch = \"x86_64\", target_arch = \"x86\"))": [
+              {
+                "id": "cpufeatures 0.3.1",
+                "target": "cpufeatures"
+              }
+            ]
+          }
+        },
+        "edition": "2024"
+      },
+      "library_target_name": "sha2",
+      "license": "MIT OR Apache-2.0",
+      "license_file": "LICENSE-APACHE",
+      "license_ids": [
+        "Apache-2.0",
+        "MIT"
+      ],
+      "name": "sha2",
+      "package_url": "https://github.com/RustCrypto/hashes",
+      "repository": {
+        "Http": {
+          "sha256": "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19",
+          "url": "https://static.crates.io/crates/sha2/0.11.1/download"
+        }
+      },
+      "targets": [
+        {
+          "Library": {
+            "crate_name": "sha2",
+            "crate_root": "src/lib.rs"
+          }
+        }
+      ],
+      "version": "0.11.1"
     },
     "sharded-slab 0.1.7": {
       "common_attrs": {
@@ -10952,35 +10771,6 @@
         }
       ],
       "version": "1.4.8"
-    },
-    "signature 2.2.0": {
-      "common_attrs": {
-        "edition": "2021"
-      },
-      "library_target_name": "signature",
-      "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "signature",
-      "package_url": "https://github.com/RustCrypto/traits/tree/master/signature",
-      "repository": {
-        "Http": {
-          "sha256": "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de",
-          "url": "https://static.crates.io/crates/signature/2.2.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "signature",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "2.2.0"
     },
     "simd-adler32 0.3.10": {
       "common_attrs": {
@@ -11248,42 +11038,7 @@
       ],
       "version": "0.9.9"
     },
-    "spki 0.7.3": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "der 0.7.10",
-            "target": "der"
-          }
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "spki",
-      "license": "Apache-2.0 OR MIT",
-      "license_file": "LICENSE-APACHE",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "spki",
-      "package_url": "https://github.com/RustCrypto/formats/tree/master/spki",
-      "repository": {
-        "Http": {
-          "sha256": "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d",
-          "url": "https://static.crates.io/crates/spki/0.7.3/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "spki",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.7.3"
-    },
-    "sqlx 0.8.6": {
+    "sqlx 0.9.1": {
       "common_attrs": {
         "crate_features": [
           "_rt-tokio",
@@ -11297,8 +11052,11 @@
           "migrate",
           "postgres",
           "runtime-tokio",
-          "runtime-tokio-rustls",
           "sqlite",
+          "sqlite-bundled",
+          "sqlite-deserialize",
+          "sqlite-load-extension",
+          "sqlite-unlock-notify",
           "sqlx-macros",
           "sqlx-postgres",
           "sqlx-sqlite",
@@ -11308,22 +11066,22 @@
         ],
         "deps": [
           {
-            "id": "sqlx-core 0.8.6",
+            "id": "sqlx-core 0.9.1",
             "target": "sqlx_core"
           },
           {
-            "id": "sqlx-postgres 0.8.6",
+            "id": "sqlx-postgres 0.9.1",
             "target": "sqlx_postgres"
           },
           {
-            "id": "sqlx-sqlite 0.8.6",
+            "id": "sqlx-sqlite 0.9.1",
             "target": "sqlx_sqlite"
           }
         ],
         "edition": "2021",
         "proc_macro_deps": [
           {
-            "id": "sqlx-macros 0.8.6",
+            "id": "sqlx-macros 0.9.1",
             "target": "sqlx_macros"
           }
         ]
@@ -11339,8 +11097,8 @@
       "package_url": "https://github.com/launchbadge/sqlx",
       "repository": {
         "Http": {
-          "sha256": "1fefb893899429669dcdd979aff487bd78f4064e5e7907e4269081e0ef7d97dc",
-          "url": "https://static.crates.io/crates/sqlx/0.8.6/download"
+          "sha256": "edb1dddfbdfe5fb99dba0541a87b2edb8adbd59e45815db22d32d4fbbb8813dd",
+          "url": "https://static.crates.io/crates/sqlx/0.9.1/download"
         }
       },
       "targets": [
@@ -11351,9 +11109,9 @@
           }
         }
       ],
-      "version": "0.8.6"
+      "version": "0.9.1"
     },
-    "sqlx-core 0.8.6": {
+    "sqlx-core 0.9.1": {
       "common_attrs": {
         "crate_features": [
           "_rt-tokio",
@@ -11383,6 +11141,10 @@
           {
             "id": "bytes 1.12.1",
             "target": "bytes"
+          },
+          {
+            "id": "cfg-if 1.0.5",
+            "target": "cfg_if"
           },
           {
             "id": "chrono 0.4.45",
@@ -11421,11 +11183,11 @@
             "target": "futures_util"
           },
           {
-            "id": "hashbrown 0.15.5",
+            "id": "hashbrown 0.16.1",
             "target": "hashbrown"
           },
           {
-            "id": "hashlink 0.10.0",
+            "id": "hashlink 0.11.1",
             "target": "hashlink"
           },
           {
@@ -11439,10 +11201,6 @@
           {
             "id": "memchr 2.8.3",
             "target": "memchr"
-          },
-          {
-            "id": "once_cell 1.21.4",
-            "target": "once_cell"
           },
           {
             "id": "percent-encoding 2.3.2",
@@ -11461,7 +11219,7 @@
             "target": "serde_json"
           },
           {
-            "id": "sha2 0.10.9",
+            "id": "sha2 0.11.1",
             "target": "sha2"
           },
           {
@@ -11485,7 +11243,7 @@
             "target": "tracing"
           },
           {
-            "id": "url 2.5.8",
+            "id": "url 2.5.9",
             "target": "url"
           },
           {
@@ -11493,7 +11251,7 @@
             "target": "uuid"
           },
           {
-            "id": "webpki-roots 0.26.11",
+            "id": "webpki-roots 1.0.12",
             "target": "webpki_roots"
           }
         ],
@@ -11510,8 +11268,8 @@
       "package_url": "https://github.com/launchbadge/sqlx",
       "repository": {
         "Http": {
-          "sha256": "ee6798b1838b6a0f69c007c133b8df5866302197e404e8b6ee8ed3e3a5e68dc6",
-          "url": "https://static.crates.io/crates/sqlx-core/0.8.6/download"
+          "sha256": "c08f9787cc5aff062567dea2205f8ae37a617b04342633ab4f74944858ea6072",
+          "url": "https://static.crates.io/crates/sqlx-core/0.9.1/download"
         }
       },
       "targets": [
@@ -11522,9 +11280,9 @@
           }
         }
       ],
-      "version": "0.8.6"
+      "version": "0.9.1"
     },
-    "sqlx-macros 0.8.6": {
+    "sqlx-macros 0.9.1": {
       "common_attrs": {
         "crate_features": [
           "_rt-tokio",
@@ -11537,6 +11295,7 @@
           "migrate",
           "postgres",
           "sqlite",
+          "sqlite-load-extension",
           "uuid"
         ],
         "deps": [
@@ -11549,11 +11308,11 @@
             "target": "quote"
           },
           {
-            "id": "sqlx-core 0.8.6",
+            "id": "sqlx-core 0.9.1",
             "target": "sqlx_core"
           },
           {
-            "id": "sqlx-macros-core 0.8.6",
+            "id": "sqlx-macros-core 0.9.1",
             "target": "sqlx_macros_core"
           },
           {
@@ -11574,8 +11333,8 @@
       "package_url": "https://github.com/launchbadge/sqlx",
       "repository": {
         "Http": {
-          "sha256": "a2d452988ccaacfbf5e0bdbc348fb91d7c8af5bee192173ac3636b5fb6e6715d",
-          "url": "https://static.crates.io/crates/sqlx-macros/0.8.6/download"
+          "sha256": "bf62c58a1e7fd6031ee684eee21d07572f5aebe71c273a01ae4f04eeeba47c47",
+          "url": "https://static.crates.io/crates/sqlx-macros/0.9.1/download"
         }
       },
       "targets": [
@@ -11586,9 +11345,9 @@
           }
         }
       ],
-      "version": "0.8.6"
+      "version": "0.9.1"
     },
-    "sqlx-macros-core 0.8.6": {
+    "sqlx-macros-core 0.9.1": {
       "common_attrs": {
         "crate_features": [
           "_rt-tokio",
@@ -11602,12 +11361,18 @@
           "migrate",
           "postgres",
           "sqlite",
+          "sqlite-load-extension",
           "sqlx-postgres",
           "sqlx-sqlite",
+          "thiserror",
           "tokio",
           "uuid"
         ],
         "deps": [
+          {
+            "id": "cfg-if 1.0.5",
+            "target": "cfg_if"
+          },
           {
             "id": "dotenvy 0.15.7",
             "target": "dotenvy"
@@ -11623,10 +11388,6 @@
           {
             "id": "hex 0.4.3",
             "target": "hex"
-          },
-          {
-            "id": "once_cell 1.21.4",
-            "target": "once_cell"
           },
           {
             "id": "proc-macro2 1.0.107",
@@ -11645,19 +11406,19 @@
             "target": "serde_json"
           },
           {
-            "id": "sha2 0.10.9",
+            "id": "sha2 0.11.1",
             "target": "sha2"
           },
           {
-            "id": "sqlx-core 0.8.6",
+            "id": "sqlx-core 0.9.1",
             "target": "sqlx_core"
           },
           {
-            "id": "sqlx-postgres 0.8.6",
+            "id": "sqlx-postgres 0.9.1",
             "target": "sqlx_postgres"
           },
           {
-            "id": "sqlx-sqlite 0.8.6",
+            "id": "sqlx-sqlite 0.9.1",
             "target": "sqlx_sqlite"
           },
           {
@@ -11665,11 +11426,15 @@
             "target": "syn"
           },
           {
+            "id": "thiserror 2.0.21",
+            "target": "thiserror"
+          },
+          {
             "id": "tokio 1.53.2",
             "target": "tokio"
           },
           {
-            "id": "url 2.5.8",
+            "id": "url 2.5.9",
             "target": "url"
           }
         ],
@@ -11686,8 +11451,8 @@
       "package_url": "https://github.com/launchbadge/sqlx",
       "repository": {
         "Http": {
-          "sha256": "19a9c1841124ac5a61741f96e1d9e2ec77424bf323962dd894bdb93f37d5219b",
-          "url": "https://static.crates.io/crates/sqlx-macros-core/0.8.6/download"
+          "sha256": "c1ff75c9d609ac84aa8a3e0d92b5c0c54bf541a7f70db492fb40c9a4bea792c8",
+          "url": "https://static.crates.io/crates/sqlx-macros-core/0.9.1/download"
         }
       },
       "targets": [
@@ -11698,19 +11463,11 @@
           }
         }
       ],
-      "version": "0.8.6"
+      "version": "0.9.1"
     },
-    "sqlx-mysql 0.8.6": {
+    "sqlx-mysql 0.9.1": {
       "common_attrs": {
         "deps": [
-          {
-            "id": "atoi 2.0.0",
-            "target": "atoi"
-          },
-          {
-            "id": "base64 0.22.1",
-            "target": "base64"
-          },
           {
             "id": "bitflags 2.13.2",
             "target": "bitflags"
@@ -11724,11 +11481,7 @@
             "target": "bytes"
           },
           {
-            "id": "crc 3.4.0",
-            "target": "crc"
-          },
-          {
-            "id": "digest 0.10.7",
+            "id": "digest 0.11.3",
             "target": "digest"
           },
           {
@@ -11740,16 +11493,8 @@
             "target": "either"
           },
           {
-            "id": "futures-channel 0.3.34",
-            "target": "futures_channel"
-          },
-          {
             "id": "futures-core 0.3.34",
             "target": "futures_core"
-          },
-          {
-            "id": "futures-io 0.3.34",
-            "target": "futures_io"
           },
           {
             "id": "futures-util 0.3.34",
@@ -11760,68 +11505,24 @@
             "target": "generic_array"
           },
           {
-            "id": "hex 0.4.3",
-            "target": "hex"
-          },
-          {
-            "id": "hkdf 0.12.4",
-            "target": "hkdf"
-          },
-          {
-            "id": "hmac 0.12.1",
-            "target": "hmac"
-          },
-          {
-            "id": "itoa 1.0.18",
-            "target": "itoa"
-          },
-          {
             "id": "log 0.4.34",
             "target": "log"
-          },
-          {
-            "id": "md-5 0.10.6",
-            "target": "md5"
-          },
-          {
-            "id": "memchr 2.8.3",
-            "target": "memchr"
-          },
-          {
-            "id": "once_cell 1.21.4",
-            "target": "once_cell"
           },
           {
             "id": "percent-encoding 2.3.2",
             "target": "percent_encoding"
           },
           {
-            "id": "rand 0.8.8",
-            "target": "rand"
-          },
-          {
-            "id": "rsa 0.9.10",
-            "target": "rsa"
-          },
-          {
-            "id": "sha1 0.10.7",
+            "id": "sha1 0.11.0",
             "target": "sha1"
           },
           {
-            "id": "sha2 0.10.9",
+            "id": "sha2 0.11.1",
             "target": "sha2"
           },
           {
-            "id": "smallvec 1.16.2",
-            "target": "smallvec"
-          },
-          {
-            "id": "sqlx-core 0.8.6",
+            "id": "sqlx-core 0.9.1",
             "target": "sqlx_core"
-          },
-          {
-            "id": "stringprep 0.1.5",
-            "target": "stringprep"
           },
           {
             "id": "thiserror 2.0.21",
@@ -11830,10 +11531,6 @@
           {
             "id": "tracing 0.1.44",
             "target": "tracing"
-          },
-          {
-            "id": "whoami 1.6.1",
-            "target": "whoami"
           }
         ],
         "edition": "2021"
@@ -11849,8 +11546,8 @@
       "package_url": "https://github.com/launchbadge/sqlx",
       "repository": {
         "Http": {
-          "sha256": "aa003f0038df784eb8fecbbac13affe3da23b45194bd57dba231c8f48199c526",
-          "url": "https://static.crates.io/crates/sqlx-mysql/0.8.6/download"
+          "sha256": "19eeb93b96eb10a3a59dfb436f3daf87d2fc41168ed9e9dc153ec8257dd6a761",
+          "url": "https://static.crates.io/crates/sqlx-mysql/0.9.1/download"
         }
       },
       "targets": [
@@ -11861,9 +11558,9 @@
           }
         }
       ],
-      "version": "0.8.6"
+      "version": "0.9.1"
     },
-    "sqlx-postgres 0.8.6": {
+    "sqlx-postgres 0.9.1": {
       "common_attrs": {
         "crate_features": [
           "any",
@@ -11920,16 +11617,12 @@
               "target": "hex"
             },
             {
-              "id": "hkdf 0.12.4",
+              "id": "hkdf 0.13.0",
               "target": "hkdf"
             },
             {
-              "id": "hmac 0.12.1",
+              "id": "hmac 0.13.0",
               "target": "hmac"
-            },
-            {
-              "id": "home 0.5.12",
-              "target": "home"
             },
             {
               "id": "itoa 1.0.18",
@@ -11940,7 +11633,7 @@
               "target": "log"
             },
             {
-              "id": "md-5 0.10.6",
+              "id": "md-5 0.11.0",
               "target": "md5"
             },
             {
@@ -11948,11 +11641,7 @@
               "target": "memchr"
             },
             {
-              "id": "once_cell 1.21.4",
-              "target": "once_cell"
-            },
-            {
-              "id": "rand 0.8.8",
+              "id": "rand 0.10.3",
               "target": "rand"
             },
             {
@@ -11964,7 +11653,7 @@
               "target": "serde_json"
             },
             {
-              "id": "sha2 0.10.9",
+              "id": "sha2 0.11.1",
               "target": "sha2"
             },
             {
@@ -11972,7 +11661,7 @@
               "target": "smallvec"
             },
             {
-              "id": "sqlx-core 0.8.6",
+              "id": "sqlx-core 0.9.1",
               "target": "sqlx_core"
             },
             {
@@ -11992,14 +11681,14 @@
               "target": "uuid"
             },
             {
-              "id": "whoami 1.6.1",
+              "id": "whoami 2.1.3",
               "target": "whoami"
             }
           ],
           "selects": {
             "cfg(target_os = \"windows\")": [
               {
-                "id": "etcetera 0.8.0",
+                "id": "etcetera 0.11.0",
                 "target": "etcetera"
               }
             ]
@@ -12018,8 +11707,8 @@
       "package_url": "https://github.com/launchbadge/sqlx",
       "repository": {
         "Http": {
-          "sha256": "db58fcd5a53cf07c184b154801ff91347e4c30d17a3562a635ff028ad5deda46",
-          "url": "https://static.crates.io/crates/sqlx-postgres/0.8.6/download"
+          "sha256": "b0e9e02f764a1fe640eeefc8eb33eeddd274204654ec9f2db8ff851a1dee2364",
+          "url": "https://static.crates.io/crates/sqlx-postgres/0.9.1/download"
         }
       },
       "targets": [
@@ -12030,18 +11719,21 @@
           }
         }
       ],
-      "version": "0.8.6"
+      "version": "0.9.1"
     },
-    "sqlx-sqlite 0.8.6": {
+    "sqlx-sqlite 0.9.1": {
       "common_attrs": {
         "crate_features": [
           "any",
           "bundled",
           "chrono",
+          "deserialize",
           "json",
+          "load-extension",
           "migrate",
           "offline",
           "serde",
+          "unlock-notify",
           "uuid"
         ],
         "deps": [
@@ -12054,8 +11746,12 @@
             "target": "chrono"
           },
           {
-            "id": "flume 0.11.1",
+            "id": "flume 0.12.0",
             "target": "flume"
+          },
+          {
+            "id": "form_urlencoded 1.2.3",
+            "target": "form_urlencoded"
           },
           {
             "id": "futures-channel 0.3.34",
@@ -12078,7 +11774,7 @@
             "target": "futures_util"
           },
           {
-            "id": "libsqlite3-sys 0.30.1",
+            "id": "libsqlite3-sys 0.39.1",
             "target": "libsqlite3_sys"
           },
           {
@@ -12094,11 +11790,7 @@
             "target": "serde"
           },
           {
-            "id": "serde_urlencoded 0.7.1",
-            "target": "serde_urlencoded"
-          },
-          {
-            "id": "sqlx-core 0.8.6",
+            "id": "sqlx-core 0.9.1",
             "target": "sqlx_core"
           },
           {
@@ -12110,7 +11802,7 @@
             "target": "tracing"
           },
           {
-            "id": "url 2.5.8",
+            "id": "url 2.5.9",
             "target": "url"
           },
           {
@@ -12131,8 +11823,8 @@
       "package_url": "https://github.com/launchbadge/sqlx",
       "repository": {
         "Http": {
-          "sha256": "c2d12fe70b2c1b4401038055f90f151b78208de1f9f89a7dbfd41587a10c3eea",
-          "url": "https://static.crates.io/crates/sqlx-sqlite/0.8.6/download"
+          "sha256": "88b6b78a34ddcb1db4046d462db8f79cee811019d7297b99fca8fac5de26672e",
+          "url": "https://static.crates.io/crates/sqlx-sqlite/0.9.1/download"
         }
       },
       "targets": [
@@ -12143,7 +11835,7 @@
           }
         }
       ],
-      "version": "0.8.6"
+      "version": "0.9.1"
     },
     "stable_deref_trait 1.2.1": {
       "common_attrs": {
@@ -13802,7 +13494,7 @@
             "target": "tower_service"
           },
           {
-            "id": "url 2.5.8",
+            "id": "url 2.5.9",
             "target": "url"
           }
         ],
@@ -14245,6 +13937,9 @@
     },
     "typenum 1.20.1": {
       "common_attrs": {
+        "crate_features": [
+          "const-generics"
+        ],
         "edition": "2018"
       },
       "library_target_name": "typenum",
@@ -14587,7 +14282,7 @@
       ],
       "version": "0.6.5"
     },
-    "url 2.5.8": {
+    "url 2.5.9": {
       "common_attrs": {
         "crate_features": [
           "default",
@@ -14596,7 +14291,7 @@
         ],
         "deps": [
           {
-            "id": "form_urlencoded 1.2.2",
+            "id": "form_urlencoded 1.2.3",
             "target": "form_urlencoded"
           },
           {
@@ -14631,8 +14326,8 @@
       "package_url": "https://github.com/servo/rust-url",
       "repository": {
         "Http": {
-          "sha256": "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed",
-          "url": "https://static.crates.io/crates/url/2.5.8/download"
+          "sha256": "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a",
+          "url": "https://static.crates.io/crates/url/2.5.9/download"
         }
       },
       "targets": [
@@ -14643,7 +14338,7 @@
           }
         }
       ],
-      "version": "2.5.8"
+      "version": "2.5.9"
     },
     "utf-8 0.7.6": {
       "common_attrs": {
@@ -15016,35 +14711,6 @@
         }
       ],
       "version": "0.11.1+wasi-snapshot-preview1"
-    },
-    "wasite 0.1.0": {
-      "common_attrs": {
-        "edition": "2018"
-      },
-      "library_target_name": "wasite",
-      "license": "Apache-2.0 OR BSL-1.0 OR MIT",
-      "license_ids": [
-        "Apache-2.0",
-        "BSL-1.0",
-        "MIT"
-      ],
-      "name": "wasite",
-      "package_url": "https://github.com/ardaku/wasite",
-      "repository": {
-        "Http": {
-          "sha256": "b8dad83b4f25e74f184f64c43b150b91efe7647395b42289f38e50566d82855b",
-          "url": "https://static.crates.io/crates/wasite/0.1.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "wasite",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.1.0"
     },
     "wasm-bindgen 0.2.129": {
       "build_script_attrs": {
@@ -15423,41 +15089,6 @@
       ],
       "version": "1.0.12"
     },
-    "webpki-roots 0.26.11": {
-      "common_attrs": {
-        "deps": [
-          {
-            "alias": "parent",
-            "id": "webpki-roots 1.0.12",
-            "target": "webpki_roots"
-          }
-        ],
-        "edition": "2021"
-      },
-      "library_target_name": "webpki_roots",
-      "license": "CDLA-Permissive-2.0",
-      "license_file": "LICENSE",
-      "license_ids": [
-        "CDLA-Permissive-2.0"
-      ],
-      "name": "webpki-roots",
-      "package_url": "https://github.com/rustls/webpki-roots",
-      "repository": {
-        "Http": {
-          "sha256": "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9",
-          "url": "https://static.crates.io/crates/webpki-roots/0.26.11/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "webpki_roots",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.26.11"
-    },
     "webpki-roots 1.0.12": {
       "common_attrs": {
         "deps": [
@@ -15493,26 +15124,28 @@
       ],
       "version": "1.0.12"
     },
-    "whoami 1.6.1": {
+    "whoami 2.1.3": {
       "common_attrs": {
+        "crate_features": [
+          "std"
+        ],
         "deps": {
-          "common": [],
+          "common": [
+            {
+              "id": "libc 0.2.190",
+              "target": "libc"
+            }
+          ],
           "selects": {
-            "cfg(all(target_arch = \"wasm32\", target_os = \"wasi\"))": [
+            "aarch64-apple-darwin": [
               {
-                "id": "wasite 0.1.0",
-                "target": "wasite"
-              }
-            ],
-            "cfg(all(target_os = \"redox\", not(target_arch = \"wasm32\")))": [
-              {
-                "id": "libredox 0.1.25",
-                "target": "libredox"
+                "id": "objc2-system-configuration 0.3.2",
+                "target": "objc2_system_configuration"
               }
             ]
           }
         },
-        "edition": "2018"
+        "edition": "2021"
       },
       "library_target_name": "whoami",
       "license": "Apache-2.0 OR BSL-1.0 OR MIT",
@@ -15526,8 +15159,8 @@
       "package_url": "https://github.com/ardaku/whoami",
       "repository": {
         "Http": {
-          "sha256": "5d4a4db5077702ca3015d3d02d74974948aba2ad9e12ab7df718ee64ccd7e97d",
-          "url": "https://static.crates.io/crates/whoami/1.6.1/download"
+          "sha256": "626c4bac6755d76ffc12cb01b2eac751db1996b9e0041de9aa02c8c211ddc82c",
+          "url": "https://static.crates.io/crates/whoami/2.1.3/download"
         }
       },
       "targets": [
@@ -15538,7 +15171,7 @@
           }
         }
       ],
-      "version": "1.6.1"
+      "version": "2.1.3"
     },
     "winapi 0.3.9": {
       "build_script_attrs": {},
@@ -15950,41 +15583,6 @@
       ],
       "version": "0.5.1"
     },
-    "windows-sys 0.48.0": {
-      "common_attrs": {
-        "deps": [
-          {
-            "id": "windows-targets 0.48.5",
-            "target": "windows_targets"
-          }
-        ],
-        "edition": "2018"
-      },
-      "library_target_name": "windows_sys",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "license-apache-2.0",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "windows-sys",
-      "package_url": "https://github.com/microsoft/windows-rs",
-      "repository": {
-        "Http": {
-          "sha256": "677d2418bec65e3338edb076e806bc1ec15693c5d0104683f2efe857f61056a9",
-          "url": "https://static.crates.io/crates/windows-sys/0.48.0/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "windows_sys",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.48.0"
-    },
     "windows-sys 0.52.0": {
       "common_attrs": {
         "deps": [
@@ -16054,82 +15652,6 @@
         }
       ],
       "version": "0.61.2"
-    },
-    "windows-targets 0.48.5": {
-      "common_attrs": {
-        "deps": {
-          "common": [],
-          "selects": {
-            "aarch64-pc-windows-gnullvm": [
-              {
-                "id": "windows_aarch64_gnullvm 0.48.5",
-                "target": "windows_aarch64_gnullvm"
-              }
-            ],
-            "cfg(all(target_arch = \"aarch64\", target_env = \"msvc\", not(windows_raw_dylib)))": [
-              {
-                "id": "windows_aarch64_msvc 0.48.5",
-                "target": "windows_aarch64_msvc"
-              }
-            ],
-            "cfg(all(target_arch = \"x86\", target_env = \"gnu\", not(windows_raw_dylib)))": [
-              {
-                "id": "windows_i686_gnu 0.48.5",
-                "target": "windows_i686_gnu"
-              }
-            ],
-            "cfg(all(target_arch = \"x86\", target_env = \"msvc\", not(windows_raw_dylib)))": [
-              {
-                "id": "windows_i686_msvc 0.48.5",
-                "target": "windows_i686_msvc"
-              }
-            ],
-            "cfg(all(target_arch = \"x86_64\", target_env = \"gnu\", not(target_abi = \"llvm\"), not(windows_raw_dylib)))": [
-              {
-                "id": "windows_x86_64_gnu 0.48.5",
-                "target": "windows_x86_64_gnu"
-              }
-            ],
-            "cfg(all(target_arch = \"x86_64\", target_env = \"msvc\", not(windows_raw_dylib)))": [
-              {
-                "id": "windows_x86_64_msvc 0.48.5",
-                "target": "windows_x86_64_msvc"
-              }
-            ],
-            "x86_64-pc-windows-gnullvm": [
-              {
-                "id": "windows_x86_64_gnullvm 0.48.5",
-                "target": "windows_x86_64_gnullvm"
-              }
-            ]
-          }
-        },
-        "edition": "2018"
-      },
-      "library_target_name": "windows_targets",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "license-apache-2.0",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "windows-targets",
-      "package_url": "https://github.com/microsoft/windows-rs",
-      "repository": {
-        "Http": {
-          "sha256": "9a2fa6e2155d7247be68c096456083145c183cbbbc2764150dda45a87197940c",
-          "url": "https://static.crates.io/crates/windows-targets/0.48.5/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "windows_targets",
-            "crate_root": "src/lib.rs"
-          }
-        }
-      ],
-      "version": "0.48.5"
     },
     "windows-targets 0.52.6": {
       "common_attrs": {
@@ -16213,45 +15735,6 @@
       ],
       "version": "0.52.6"
     },
-    "windows_aarch64_gnullvm 0.48.5": {
-      "build_script_attrs": {},
-      "common_attrs": {
-        "edition": "2018",
-        "extra_deps": [
-          ":build_script_build"
-        ]
-      },
-      "library_target_name": "windows_aarch64_gnullvm",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "license-apache-2.0",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "windows_aarch64_gnullvm",
-      "package_url": "https://github.com/microsoft/windows-rs",
-      "repository": {
-        "Http": {
-          "sha256": "2b38e32f0abccf9987a4e3079dfb67dcd799fb61361e53e2882c3cbaf0d905d8",
-          "url": "https://static.crates.io/crates/windows_aarch64_gnullvm/0.48.5/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "windows_aarch64_gnullvm",
-            "crate_root": "src/lib.rs"
-          }
-        },
-        {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
-        }
-      ],
-      "version": "0.48.5"
-    },
     "windows_aarch64_gnullvm 0.52.6": {
       "build_script_attrs": {},
       "common_attrs": {
@@ -16291,45 +15774,6 @@
       ],
       "version": "0.52.6"
     },
-    "windows_aarch64_msvc 0.48.5": {
-      "build_script_attrs": {},
-      "common_attrs": {
-        "edition": "2018",
-        "extra_deps": [
-          ":build_script_build"
-        ]
-      },
-      "library_target_name": "windows_aarch64_msvc",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "license-apache-2.0",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "windows_aarch64_msvc",
-      "package_url": "https://github.com/microsoft/windows-rs",
-      "repository": {
-        "Http": {
-          "sha256": "dc35310971f3b2dbbf3f0690a219f40e2d9afcf64f9ab7cc1be722937c26b4bc",
-          "url": "https://static.crates.io/crates/windows_aarch64_msvc/0.48.5/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "windows_aarch64_msvc",
-            "crate_root": "src/lib.rs"
-          }
-        },
-        {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
-        }
-      ],
-      "version": "0.48.5"
-    },
     "windows_aarch64_msvc 0.52.6": {
       "build_script_attrs": {},
       "common_attrs": {
@@ -16368,45 +15812,6 @@
         }
       ],
       "version": "0.52.6"
-    },
-    "windows_i686_gnu 0.48.5": {
-      "build_script_attrs": {},
-      "common_attrs": {
-        "edition": "2018",
-        "extra_deps": [
-          ":build_script_build"
-        ]
-      },
-      "library_target_name": "windows_i686_gnu",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "license-apache-2.0",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "windows_i686_gnu",
-      "package_url": "https://github.com/microsoft/windows-rs",
-      "repository": {
-        "Http": {
-          "sha256": "a75915e7def60c94dcef72200b9a8e58e5091744960da64ec734a6c6e9b3743e",
-          "url": "https://static.crates.io/crates/windows_i686_gnu/0.48.5/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "windows_i686_gnu",
-            "crate_root": "src/lib.rs"
-          }
-        },
-        {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
-        }
-      ],
-      "version": "0.48.5"
     },
     "windows_i686_gnu 0.52.6": {
       "build_script_attrs": {},
@@ -16486,45 +15891,6 @@
       ],
       "version": "0.52.6"
     },
-    "windows_i686_msvc 0.48.5": {
-      "build_script_attrs": {},
-      "common_attrs": {
-        "edition": "2018",
-        "extra_deps": [
-          ":build_script_build"
-        ]
-      },
-      "library_target_name": "windows_i686_msvc",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "license-apache-2.0",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "windows_i686_msvc",
-      "package_url": "https://github.com/microsoft/windows-rs",
-      "repository": {
-        "Http": {
-          "sha256": "8f55c233f70c4b27f66c523580f78f1004e8b5a8b659e05a4eb49d4166cca406",
-          "url": "https://static.crates.io/crates/windows_i686_msvc/0.48.5/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "windows_i686_msvc",
-            "crate_root": "src/lib.rs"
-          }
-        },
-        {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
-        }
-      ],
-      "version": "0.48.5"
-    },
     "windows_i686_msvc 0.52.6": {
       "build_script_attrs": {},
       "common_attrs": {
@@ -16563,45 +15929,6 @@
         }
       ],
       "version": "0.52.6"
-    },
-    "windows_x86_64_gnu 0.48.5": {
-      "build_script_attrs": {},
-      "common_attrs": {
-        "edition": "2018",
-        "extra_deps": [
-          ":build_script_build"
-        ]
-      },
-      "library_target_name": "windows_x86_64_gnu",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "license-apache-2.0",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "windows_x86_64_gnu",
-      "package_url": "https://github.com/microsoft/windows-rs",
-      "repository": {
-        "Http": {
-          "sha256": "53d40abd2583d23e4718fddf1ebec84dbff8381c07cae67ff7768bbf19c6718e",
-          "url": "https://static.crates.io/crates/windows_x86_64_gnu/0.48.5/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "windows_x86_64_gnu",
-            "crate_root": "src/lib.rs"
-          }
-        },
-        {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
-        }
-      ],
-      "version": "0.48.5"
     },
     "windows_x86_64_gnu 0.52.6": {
       "build_script_attrs": {},
@@ -16642,45 +15969,6 @@
       ],
       "version": "0.52.6"
     },
-    "windows_x86_64_gnullvm 0.48.5": {
-      "build_script_attrs": {},
-      "common_attrs": {
-        "edition": "2018",
-        "extra_deps": [
-          ":build_script_build"
-        ]
-      },
-      "library_target_name": "windows_x86_64_gnullvm",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "license-apache-2.0",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "windows_x86_64_gnullvm",
-      "package_url": "https://github.com/microsoft/windows-rs",
-      "repository": {
-        "Http": {
-          "sha256": "0b7b52767868a23d5bab768e390dc5f5c55825b6d30b86c844ff2dc7414044cc",
-          "url": "https://static.crates.io/crates/windows_x86_64_gnullvm/0.48.5/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "windows_x86_64_gnullvm",
-            "crate_root": "src/lib.rs"
-          }
-        },
-        {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
-        }
-      ],
-      "version": "0.48.5"
-    },
     "windows_x86_64_gnullvm 0.52.6": {
       "build_script_attrs": {},
       "common_attrs": {
@@ -16719,45 +16007,6 @@
         }
       ],
       "version": "0.52.6"
-    },
-    "windows_x86_64_msvc 0.48.5": {
-      "build_script_attrs": {},
-      "common_attrs": {
-        "edition": "2018",
-        "extra_deps": [
-          ":build_script_build"
-        ]
-      },
-      "library_target_name": "windows_x86_64_msvc",
-      "license": "MIT OR Apache-2.0",
-      "license_file": "license-apache-2.0",
-      "license_ids": [
-        "Apache-2.0",
-        "MIT"
-      ],
-      "name": "windows_x86_64_msvc",
-      "package_url": "https://github.com/microsoft/windows-rs",
-      "repository": {
-        "Http": {
-          "sha256": "ed94fce61571a4006852b7389a063ab983c02eb1bb37b47f8272ce92d06d9538",
-          "url": "https://static.crates.io/crates/windows_x86_64_msvc/0.48.5/download"
-        }
-      },
-      "targets": [
-        {
-          "Library": {
-            "crate_name": "windows_x86_64_msvc",
-            "crate_root": "src/lib.rs"
-          }
-        },
-        {
-          "BuildScript": {
-            "crate_name": "build_script_build",
-            "crate_root": "build.rs"
-          }
-        }
-      ],
-      "version": "0.48.5"
     },
     "windows_x86_64_msvc 0.52.6": {
       "build_script_attrs": {},
@@ -17469,7 +16718,7 @@
     "serde 1.0.229",
     "serde_json 1.0.151",
     "sha2 0.10.9",
-    "sqlx 0.8.6",
+    "sqlx 0.9.1",
     "tar 0.4.46",
     "tempfile 3.27.0",
     "thiserror 2.0.21",
@@ -17487,7 +16736,7 @@
   ],
   "workspace_members": {
     "magicmtn-assets 0.1.0": "assets",
-    "magicmtn-cli 3.1.0": "cli",
+    "magicmtn-cli 1.1.2": "cli",
     "magicmtn-contracts 0.1.0": "sdk/rust/magicmtn-contracts",
     "magicmtn-engine 0.1.0": "core",
     "magicmtn-local 0.1.0": "local",
