@@ -1,7 +1,9 @@
 //! Provider installation from the MagicMtn Registry or local packages.
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use magicmtn_provider_framework::host::{Package, Registry};
-use magicmtn_sdk::plugin::{CREDENTIAL_PROTOCOL_VERSION, PROTOCOL_VERSION};
+use magicmtn_sdk::plugin::{
+    CREDENTIAL_PROTOCOL_VERSION, DIAGNOSTIC_PROTOCOL_VERSION, PROTOCOL_VERSION,
+};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -128,7 +130,7 @@ fn verify_package(bytes: &[u8], name: &str, version: &str, artifact: &Artifact) 
             && package.arch == std::env::consts::ARCH
             && matches!(
                 package.protocol_version,
-                PROTOCOL_VERSION | CREDENTIAL_PROTOCOL_VERSION
+                PROTOCOL_VERSION | CREDENTIAL_PROTOCOL_VERSION | DIAGNOSTIC_PROTOCOL_VERSION
             ),
         "provider package does not match its Registry identity"
     );
@@ -352,11 +354,18 @@ pub(crate) async fn uninstall(name: &str) -> Result<()> {
         api.token = crate::authentication::Credentials::new()?.load(&api.base)?;
         let sandboxes = api.request(reqwest::Method::GET, "v1/sandboxes", None).await
             .with_context(|| format!("cannot check local sandbox references on {server}; sign in to that server before uninstalling"))?;
-        ensure!(!sandboxes.as_array().context("invalid sandbox list")?.iter().any(|sandbox| {
-            sandbox["metadata"]["_magicmtn_connection"]["connection_id"] == *connection
-                && sandbox["metadata"]["_magicmtn_connection"]["pin"]["name"] == name
-                && !matches!(sandbox["status"].as_str(), Some("ended" | "failed"))
-        }), "provider {name} is still required by a local sandbox; finish sandbox cleanup before uninstalling");
+        ensure!(
+            !sandboxes
+                .as_array()
+                .context("invalid sandbox list")?
+                .iter()
+                .any(|sandbox| {
+                    sandbox["metadata"]["_magicmtn_connection"]["connection_id"] == *connection
+                        && sandbox["metadata"]["_magicmtn_connection"]["pin"]["name"] == name
+                        && !matches!(sandbox["status"].as_str(), Some("ended" | "failed"))
+                }),
+            "provider {name} is still required by a local sandbox; finish sandbox cleanup before uninstalling"
+        );
     }
     remove_local(&registry, &root, name).await?;
     println!("Uninstalled {name} ({} local version(s)).", installed.len());
@@ -499,9 +508,11 @@ mod tests {
         assert!(registry.registry_release("example").is_ok());
         let path = release.join("provider");
         std::fs::write(&path, b"changed").unwrap();
-        assert!(install_at(root, &bytes, Some((&provider, &artifact)))
-            .await
-            .is_err());
+        assert!(
+            install_at(root, &bytes, Some((&provider, &artifact)))
+                .await
+                .is_err()
+        );
         assert_eq!(
             serde_json::from_slice::<serde_json::Value>(&std::fs::read(&receipt).unwrap()).unwrap()
                 ["registry"],

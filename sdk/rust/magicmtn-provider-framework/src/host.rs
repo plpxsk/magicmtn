@@ -1,10 +1,10 @@
 //! Private, versioned installations and a reusable host for SDK RPC providers.
 use super::MAX_MESSAGE_BYTES;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use magicmtn_sdk::plugin::{
-    CredentialValues, ErrorCode, Operation, Outcome, ProviderError, ProviderManifest,
-    ProviderStartup, Request, Response, Value, CREDENTIAL_PROTOCOL_VERSION, MANIFEST_VERSION,
-    PROTOCOL_VERSION,
+    CREDENTIAL_PROTOCOL_VERSION, CredentialValues, DIAGNOSTIC_PROTOCOL_VERSION, ErrorCode,
+    MANIFEST_VERSION, Operation, Outcome, PROTOCOL_VERSION, ProviderError, ProviderManifest,
+    ProviderStartup, Request, Response, Value, is_credential_protocol,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -193,7 +193,7 @@ impl Connection {
         credential: Option<&CredentialValues>,
         verify_account: bool,
     ) -> Result<Value> {
-        if self.protocol_version != CREDENTIAL_PROTOCOL_VERSION {
+        if !is_credential_protocol(self.protocol_version) {
             return self.exchange(name, Operation::Describe).await;
         }
         let id = self.next;
@@ -236,8 +236,16 @@ impl Connection {
         );
         match response.outcome {
             Outcome::Ok(value) => Ok(value),
+            Outcome::Failure(failure) => {
+                ensure!(
+                    self.protocol_version == DIAGNOSTIC_PROTOCOL_VERSION,
+                    "structured failure requires protocol v4"
+                );
+                failure.validate()?;
+                Err(failure.into())
+            }
             Outcome::Error(mut error) => {
-                if self.protocol_version == CREDENTIAL_PROTOCOL_VERSION {
+                if is_credential_protocol(self.protocol_version) {
                     error.message = nitro_startup_error(name, &error)
                         .unwrap_or("provider operation failed")
                         .into();
@@ -304,7 +312,7 @@ impl Client {
         ensure!(
             matches!(
                 protocol_version,
-                PROTOCOL_VERSION | CREDENTIAL_PROTOCOL_VERSION | 3
+                PROTOCOL_VERSION | CREDENTIAL_PROTOCOL_VERSION | DIAGNOSTIC_PROTOCOL_VERSION | 3
             ),
             "unsupported installed provider protocol"
         );
@@ -326,7 +334,7 @@ impl Client {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(if protocol_version == CREDENTIAL_PROTOCOL_VERSION {
+            .stderr(if is_credential_protocol(protocol_version) {
                 Stdio::null()
             } else {
                 Stdio::inherit()
@@ -392,7 +400,7 @@ fn validate_manifest(protocol: u32, manifest: &ProviderManifest) -> Result<()> {
         "unsupported provider manifest"
     );
     ensure!(
-        manifest.credential.is_some() == (protocol == CREDENTIAL_PROTOCOL_VERSION),
+        manifest.credential.is_some() == is_credential_protocol(protocol),
         "provider credential protocol mismatch"
     );
     if let Some(setup) = &manifest.capabilities.setup {
@@ -460,7 +468,10 @@ impl Registry {
                     && valid_version(&p.version)
                     && matches!(
                         p.protocol_version,
-                        PROTOCOL_VERSION | CREDENTIAL_PROTOCOL_VERSION | 3
+                        PROTOCOL_VERSION
+                            | CREDENTIAL_PROTOCOL_VERSION
+                            | DIAGNOSTIC_PROTOCOL_VERSION
+                            | 3
                     ),
                 "invalid catalog release"
             );
@@ -759,7 +770,7 @@ impl Registry {
         ensure!(
             matches!(
                 package.protocol_version,
-                PROTOCOL_VERSION | CREDENTIAL_PROTOCOL_VERSION
+                PROTOCOL_VERSION | CREDENTIAL_PROTOCOL_VERSION | DIAGNOSTIC_PROTOCOL_VERSION
             ),
             "provider platform/protocol is incompatible with this host"
         );
@@ -1165,5 +1176,93 @@ mod tests {
                 client.shutdown().await;
                 assert!(Client::start_installed(&path, "retained", 2).await.is_err());
             });
+    }
+    #[test]
+    fn structured_rpc_failure_survives_the_host_and_legacy_errors_stay_redacted() {
+        use magicmtn_sdk::plugin::{
+            Capabilities, CredentialSpec, ProviderDiagnostics, ProviderFailure, SandboxOperation,
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        for protocol in [CREDENTIAL_PROTOCOL_VERSION, DIAGNOSTIC_PROTOCOL_VERSION] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("provider");
+            let manifest = ProviderManifest {
+                manifest_version: MANIFEST_VERSION,
+                provider_version: "0.1.0".into(),
+                credential: Some(CredentialSpec {
+                    fields: vec!["TOKEN".into()],
+                }),
+                capabilities: Capabilities::sandbox(vec![SandboxOperation::Status]),
+            };
+            let startup = serde_json::to_string(&Response {
+                id: 1,
+                protocol_version: protocol,
+                provider: "fixture".into(),
+                outcome: Outcome::Ok(Value::Description(manifest)),
+            })
+            .unwrap();
+            let outcome = if protocol == DIAGNOSTIC_PROTOCOL_VERSION {
+                Outcome::Failure(ProviderFailure {
+                    error: ProviderError {
+                        code: ErrorCode::UpstreamUnavailable,
+                        retryable: false,
+                        message: "Capacity exhausted".into(),
+                    },
+                    diagnostics: ProviderDiagnostics {
+                        reason: "rate_limited".into(),
+                        upstream_status: Some(429),
+                        retry_after_ms: Some(30000),
+                        action: Some("Reduce concurrency".into()),
+                        context: Default::default(),
+                    },
+                })
+            } else {
+                Outcome::Error(ProviderError {
+                    code: ErrorCode::UpstreamUnavailable,
+                    retryable: false,
+                    message: "secret credential".into(),
+                })
+            };
+            let reply = serde_json::to_string(&Response {
+                id: 2,
+                protocol_version: protocol,
+                provider: "fixture".into(),
+                outcome,
+            })
+            .unwrap();
+            std::fs::write(&path,format!("#!/bin/sh\nread frame\nprintf '%s\\n' '{startup}'\nread frame\nprintf '%s\\n' '{reply}'\nread frame\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            runtime.block_on(async {
+                let client = Client::start_installed(&path, "fixture", protocol)
+                    .await
+                    .unwrap();
+                let error = client
+                    .call(
+                        Operation::SandboxStatus {
+                            sandbox: magicmtn_sdk::ProviderSandbox {
+                                provider_id: "fixture".into(),
+                                status: None,
+                                create_time_ms: None,
+                                metadata: None,
+                            },
+                        },
+                        Duration::from_secs(2),
+                    )
+                    .await
+                    .unwrap_err();
+                if protocol == DIAGNOSTIC_PROTOCOL_VERSION {
+                    let failure = error.downcast_ref::<ProviderFailure>().unwrap();
+                    assert_eq!(failure.diagnostics.retry_after_ms, Some(30000));
+                    assert_eq!(failure.diagnostics.upstream_status, Some(429));
+                    assert_eq!(failure.error.message, "Capacity exhausted");
+                } else {
+                    assert_eq!(error.to_string(), "provider operation failed");
+                }
+                client.shutdown().await;
+            });
+        }
     }
 }

@@ -1,4 +1,4 @@
-use magicmtn_sdk::plugin::{Operation, Outcome, Request, Response, Value, PROTOCOL_VERSION};
+use magicmtn_sdk::plugin::{Operation, Outcome, PROTOCOL_VERSION, Request, Response, Value};
 
 #[test]
 fn search_extension_preserves_legacy_manifests_and_negotiates_typed_results() {
@@ -41,8 +41,8 @@ fn search_extension_preserves_legacy_manifests_and_negotiates_typed_results() {
 #[test]
 fn sandbox_status_is_negotiated_and_has_typed_results() {
     use magicmtn_sdk::{
-        plugin::{Capabilities, SandboxOperation},
         ProviderSandbox, SandboxState,
+        plugin::{Capabilities, SandboxOperation},
     };
     let operation = Operation::SandboxStatus {
         sandbox: ProviderSandbox {
@@ -194,10 +194,12 @@ fn provider_model_choices_are_optional_and_do_not_select_a_default() {
     let legacy = Capabilities::inference(vec!["chat".into()]);
     let wire = serde_json::to_value(&legacy).unwrap();
     assert!(wire.get("inference_models").is_none());
-    assert!(serde_json::from_value::<Capabilities>(wire)
-        .unwrap()
-        .inference_models
-        .is_empty());
+    assert!(
+        serde_json::from_value::<Capabilities>(wire)
+            .unwrap()
+            .inference_models
+            .is_empty()
+    );
     let mut choices = legacy;
     choices.inference_models = vec![InferenceModel {
         id: "example/model".into(),
@@ -212,4 +214,46 @@ fn provider_model_choices_are_optional_and_do_not_select_a_default() {
         serde_json::from_value::<Capabilities>(wire).unwrap(),
         choices
     );
+}
+
+#[test]
+fn structured_failure_is_bounded_and_legacy_errors_keep_their_wire_shape() {
+    use magicmtn_sdk::plugin::{ErrorCode, ProviderDiagnostics, ProviderError, ProviderFailure};
+    let legacy = ProviderError {
+        code: ErrorCode::UpstreamUnavailable,
+        retryable: false,
+        message: "Endpoint unavailable".into(),
+    };
+    let value = serde_json::to_value(Outcome::Error(legacy.clone())).unwrap();
+    assert_eq!(
+        value,
+        serde_json::json!({"error":{"code":"upstream_unavailable","retryable":false,"message":"Endpoint unavailable"}})
+    );
+    let mut failure = ProviderFailure {
+        error: legacy,
+        diagnostics: ProviderDiagnostics {
+            reason: "rate_limited".into(),
+            upstream_status: Some(429),
+            retry_after_ms: Some(15000),
+            action: Some("Reduce concurrency".into()),
+            context: Default::default(),
+        },
+    };
+    failure.validate().unwrap();
+    let encoded = serde_json::to_vec(&Outcome::Failure(failure.clone())).unwrap();
+    assert!(matches!(
+        serde_json::from_slice::<Outcome>(&encoded).unwrap(),
+        Outcome::Failure(_)
+    ));
+    failure.diagnostics.reason = "x".repeat(65);
+    assert!(failure.validate().is_err());
+    failure.diagnostics.reason = "valid".into();
+    failure.diagnostics.upstream_status = Some(999);
+    assert!(failure.validate().is_err());
+    failure.diagnostics.upstream_status = None;
+    failure
+        .diagnostics
+        .context
+        .insert("bad key".into(), "value".into());
+    assert!(failure.validate().is_err());
 }

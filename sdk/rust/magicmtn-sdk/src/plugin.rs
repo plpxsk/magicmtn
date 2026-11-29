@@ -9,6 +9,16 @@ use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 1;
 pub const CREDENTIAL_PROTOCOL_VERSION: u32 = 2;
+/// Credentialed RPC with bounded, provider-sanitized structured failure frames.
+/// Older hosts reject this package version before starting a workload.
+pub const DIAGNOSTIC_PROTOCOL_VERSION: u32 = 4;
+
+pub fn is_credential_protocol(version: u32) -> bool {
+    matches!(
+        version,
+        CREDENTIAL_PROTOCOL_VERSION | DIAGNOSTIC_PROTOCOL_VERSION
+    )
+}
 pub const MANIFEST_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -455,11 +465,98 @@ impl std::fmt::Display for ProviderError {
 }
 impl std::error::Error for ProviderError {}
 
+/// Diagnostics authored by the provider, safe for operators and telemetry.
+/// Never include credentials, prompts, response bodies, or raw SDK error text.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderDiagnostics {
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream_status: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_after_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub context: std::collections::BTreeMap<String, String>,
+}
+
+/// Protocol v4 failure. The legacy ProviderError source/API remains unchanged.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderFailure {
+    pub error: ProviderError,
+    pub diagnostics: ProviderDiagnostics,
+}
+impl ProviderFailure {
+    pub fn validate(&self) -> anyhow::Result<()> {
+        fn label(value: &str) -> bool {
+            !value.is_empty()
+                && value.len() <= 64
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"_-.".contains(&byte))
+        }
+        fn text(value: &str, limit: usize) -> bool {
+            !value.is_empty() && value.len() <= limit && !value.chars().any(char::is_control)
+        }
+        anyhow::ensure!(
+            text(&self.error.message, 2048),
+            "invalid provider failure message"
+        );
+        anyhow::ensure!(
+            label(&self.diagnostics.reason),
+            "invalid provider failure reason"
+        );
+        anyhow::ensure!(
+            self.diagnostics
+                .upstream_status
+                .is_none_or(|status| (100..=599).contains(&status)),
+            "invalid upstream status"
+        );
+        anyhow::ensure!(
+            self.diagnostics
+                .retry_after_ms
+                .is_none_or(|delay| delay <= 604_800_000),
+            "invalid retry delay"
+        );
+        anyhow::ensure!(
+            self.diagnostics
+                .action
+                .as_deref()
+                .is_none_or(|value| text(value, 1024)),
+            "invalid provider failure action"
+        );
+        anyhow::ensure!(
+            self.diagnostics.context.len() <= 16
+                && self
+                    .diagnostics
+                    .context
+                    .iter()
+                    .all(|(key, value)| label(key) && text(value, 256)),
+            "invalid provider failure context"
+        );
+        Ok(())
+    }
+}
+impl std::fmt::Display for ProviderFailure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.error.fmt(formatter)
+    }
+}
+impl std::error::Error for ProviderFailure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.error)
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
     Ok(Value),
     Error(ProviderError),
+    /// Only emitted when the host selected protocol v4.
+    Failure(ProviderFailure),
 }
 
 #[derive(Debug, Serialize, Deserialize)]

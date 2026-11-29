@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/useMagicMtn/magicmtn/releases/latest"><img src="https://img.shields.io/github/v/release/useMagicMtn/magicmtn" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/useMagicMtn/magicmtn" alt="Apache 2.0 license"></a>
   <a href="https://app.codecov.io/gh/useMagicMtn/magicmtn"><img src="https://codecov.io/gh/useMagicMtn/magicmtn/branch/main/graph/badge.svg" alt="Code coverage"></a>
 </p>
 
