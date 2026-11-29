@@ -1,6 +1,6 @@
 use super::{Client, Pin, ProcessEnvironment, Registry};
-use anyhow::{ensure, Context, Result};
-use magicmtn_sdk::plugin::{CredentialValues, Value, CREDENTIAL_PROTOCOL_VERSION};
+use anyhow::{Context, Result, ensure};
+use magicmtn_sdk::plugin::{CredentialValues, Value};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -191,7 +191,7 @@ impl Registry {
         let configured = self.configured_environment(pin, Some(environment))?;
         let (mut connection, _scratch) = Client::spawn(
             &executable,
-            CREDENTIAL_PROTOCOL_VERSION,
+            installed.package.protocol_version,
             Some(configured.as_ref().unwrap_or(environment)),
         )?;
         let result = tokio::time::timeout(
@@ -204,6 +204,13 @@ impl Registry {
                 if !account.is_empty() && account.len() <= 512 =>
             {
                 Ok(account)
+            }
+            Ok(Err(error))
+                if error
+                    .downcast_ref::<magicmtn_sdk::plugin::ProviderFailure>()
+                    .is_some() =>
+            {
+                Err(error)
             }
             _ => anyhow::bail!("provider credential verification failed"),
         }

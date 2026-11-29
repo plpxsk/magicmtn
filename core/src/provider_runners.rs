@@ -4,16 +4,16 @@ use crate::{
     provider_connections::Binding,
     workspace::{self, State},
 };
-use anyhow::{ensure, Context};
+use anyhow::{Context, ensure};
 use axum::{
+    Json, Router,
     extract::Path,
     http::{HeaderMap, StatusCode},
     routing::{get, post},
-    Json, Router,
 };
 use magicmtn_sdk::plugin::{Operation, Outcome, Value as ProviderValue};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row};
 use std::time::Duration;
@@ -167,6 +167,10 @@ pub async fn dispatch(
             return match serde_json::from_value::<Outcome>(value)? {
                 Outcome::Ok(value) => Ok(value),
                 Outcome::Error(error) => Err(error.into()),
+                Outcome::Failure(failure) => {
+                    failure.validate()?;
+                    Err(failure.into())
+                }
             };
         }
         if tokio::time::Instant::now() >= deadline {

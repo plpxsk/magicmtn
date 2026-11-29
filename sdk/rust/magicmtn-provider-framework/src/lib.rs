@@ -1,9 +1,9 @@
 //! Shared persistent JSON RPC runner for independently packaged providers.
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 use magicmtn_sdk::plugin::{
-    Capabilities, CredentialSpec, CredentialValues, ErrorCode, Operation, Outcome, ProviderError,
-    ProviderManifest, ProviderStartupInput, Request, Response, Value, CREDENTIAL_PROTOCOL_VERSION,
-    MANIFEST_VERSION, PROTOCOL_VERSION,
+    Capabilities, CredentialSpec, CredentialValues, DIAGNOSTIC_PROTOCOL_VERSION, ErrorCode,
+    MANIFEST_VERSION, Operation, Outcome, PROTOCOL_VERSION, ProviderError, ProviderFailure,
+    ProviderManifest, ProviderStartupInput, Request, Response, Value, is_credential_protocol,
 };
 use magicmtn_sdk::{
     BoxFuture, InferenceBackend, InferenceDeploymentBackend, SandboxBackend, SearchEngineBackend,
@@ -87,7 +87,7 @@ where
     };
     let response = |outcome| Response {
         id: startup.id,
-        protocol_version: CREDENTIAL_PROTOCOL_VERSION,
+        protocol_version: startup.protocol_version,
         provider: provider.into(),
         outcome,
     };
@@ -104,18 +104,16 @@ where
         .check_values(&credential)
         .is_ok()
     {
-        initialize(credential, startup.verify_account).await.ok()
+        initialize(credential, startup.verify_account).await
     } else {
-        None
+        Err(anyhow!("provider credential initialization failed"))
     };
     match prepared {
-        Some((Some(account), _)) if startup.verify_account && !account.is_empty() => {
-            write_response(
-                &mut output,
-                &response(Outcome::Ok(Value::VerifiedAccount(account))),
-            )
-        }
-        Some((_, dispatch)) if !startup.verify_account => {
+        Ok((Some(account), _)) if startup.verify_account && !account.is_empty() => write_response(
+            &mut output,
+            &response(Outcome::Ok(Value::VerifiedAccount(account))),
+        ),
+        Ok((_, dispatch)) if !startup.verify_account => {
             write_response(
                 &mut output,
                 &response(Outcome::Ok(Value::Description(manifest.clone()))),
@@ -124,12 +122,16 @@ where
                 &mut input,
                 &mut output,
                 provider,
-                CREDENTIAL_PROTOCOL_VERSION,
+                startup.protocol_version,
                 &manifest,
                 dispatch,
             )
             .await
         }
+        Err(error) if error.downcast_ref::<ProviderFailure>().is_some() => write_response(
+            &mut output,
+            &response(failure_outcome(&error, startup.protocol_version, false)),
+        ),
         _ => write_response(
             &mut output,
             &response(Outcome::Error(ProviderError {
@@ -192,7 +194,7 @@ where
 
 fn ensure_startup(startup: &ProviderStartupInput, provider: &str) -> Result<()> {
     anyhow::ensure!(
-        startup.protocol_version == CREDENTIAL_PROTOCOL_VERSION
+        is_credential_protocol(startup.protocol_version)
             && startup.provider == provider
             && startup.id == 1
             && (!startup.verify_account || startup.credential.is_some()),
@@ -252,25 +254,7 @@ async fn serve_io<'a>(
         };
         let outcome = match result {
             Ok(value) => Outcome::Ok(value),
-            Err(error) => Outcome::Error(
-                error
-                    .downcast_ref::<ProviderError>()
-                    .cloned()
-                    .unwrap_or(ProviderError {
-                        code: if unsupported {
-                            ErrorCode::UnsupportedOperation
-                        } else {
-                            ErrorCode::Internal
-                        },
-                        retryable: false,
-                        message: if unsupported {
-                            "operation is not supported"
-                        } else {
-                            "provider operation failed"
-                        }
-                        .into(),
-                    }),
-            ),
+            Err(error) => failure_outcome(&error, protocol_version, unsupported),
         };
         write_response(
             output,
@@ -287,6 +271,38 @@ async fn serve_io<'a>(
     }
     Ok(())
 }
+fn failure_outcome(error: &anyhow::Error, protocol: u32, unsupported: bool) -> Outcome {
+    if let Some(failure) = error.downcast_ref::<ProviderFailure>() {
+        if failure.validate().is_ok() {
+            return if protocol == DIAGNOSTIC_PROTOCOL_VERSION {
+                Outcome::Failure(failure.clone())
+            } else {
+                // Legacy peers must never receive a new enum variant or fields.
+                Outcome::Error(failure.error.clone())
+            };
+        }
+    }
+    Outcome::Error(
+        error
+            .downcast_ref::<ProviderError>()
+            .cloned()
+            .unwrap_or(ProviderError {
+                code: if unsupported {
+                    ErrorCode::UnsupportedOperation
+                } else {
+                    ErrorCode::Internal
+                },
+                retryable: false,
+                message: if unsupported {
+                    "operation is not supported"
+                } else {
+                    "provider operation failed"
+                }
+                .into(),
+            }),
+    )
+}
+
 pub async fn run_sandbox(
     provider: &str,
     version: &str,
@@ -476,4 +492,44 @@ pub async fn run_inference_with_deployments(
         })
     })
     .await
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    use super::*;
+    use magicmtn_sdk::plugin::{ProviderDiagnostics, ProviderFailure};
+    #[test]
+    fn diagnostics_are_versioned_and_invalid_payloads_fail_closed() {
+        let mut failure = ProviderFailure {
+            error: ProviderError {
+                code: ErrorCode::UpstreamUnavailable,
+                retryable: false,
+                message: "Safe diagnostic".into(),
+            },
+            diagnostics: ProviderDiagnostics {
+                reason: "rate_limited".into(),
+                upstream_status: Some(429),
+                retry_after_ms: Some(1000),
+                action: None,
+                context: Default::default(),
+            },
+        };
+        let error = anyhow::Error::new(failure.clone()).context("secret context");
+        assert!(matches!(
+            failure_outcome(&error, 4, false),
+            Outcome::Failure(_)
+        ));
+        let legacy = failure_outcome(&error, 2, false);
+        assert!(matches!(legacy, Outcome::Error(_)));
+        assert!(
+            !serde_json::to_string(&legacy)
+                .unwrap()
+                .contains("diagnostics")
+        );
+        failure.diagnostics.reason = "secret invalid reason".into();
+        let error = anyhow::Error::new(failure);
+        let output = failure_outcome(&error, 4, false);
+        assert!(matches!(output, Outcome::Error(_)));
+        assert!(!serde_json::to_string(&output).unwrap().contains("secret"));
+    }
 }
