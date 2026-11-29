@@ -18,6 +18,14 @@ bazel test //...
 
 Cargo uses a three-day cooldown when selecting newly published dependency versions.
 
+The [coverage workflow](.github/workflows/coverage.yml) runs the Rust workspace tests and uploads an LCOV report to [Codecov](https://app.codecov.io/gh/useMagicMtn/magicmtn). To generate the same report locally, run:
+
+```sh
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --version 0.9.2 --locked
+MAGIC_NO_INSTALL_ANALYTICS=1 cargo llvm-cov --workspace --locked --lcov --output-path target/lcov.info -- --test-threads=1
+```
+
 For changes to the Pi extension, use Node.js 24 and run `npm ci --prefix interfaces/pi --ignore-scripts` followed by `npm --prefix interfaces/pi test`. For runtime changes, install `runtime/requirements.txt` into a Python 3.13 virtual environment and run `python -m unittest discover -s runtime/tests`. The [runtime CI workflow](.github/workflows/sandbox-runtime.yml) shows how to exercise the real Pi and OpenCode binaries.
 
 The [quality workflow](.github/workflows/quality.yml) also runs `npm --prefix runtime test`, `npm --prefix documentation test`, and the documentation build after installing their locked dependencies with `npm ci --prefix DIRECTORY --ignore-scripts`. The [security workflow](.github/workflows/security.yml) reviews dependency changes in pull requests for high and critical advisories and scans repository history for secrets with redacted output. Secret scanning also runs weekly.
