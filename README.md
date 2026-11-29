@@ -7,6 +7,11 @@
   </picture>
 </p>
 
+<p align="center">
+  <a href="https://github.com/useMagicMtn/magicmtn/releases/latest"><img src="https://img.shields.io/github/v/release/useMagicMtn/magicmtn" alt="Latest release"></a>
+  <a href="https://app.codecov.io/gh/useMagicMtn/magicmtn"><img src="https://codecov.io/gh/useMagicMtn/magicmtn/branch/main/graph/badge.svg" alt="Code coverage"></a>
+</p>
+
 <p align="center"><a href="https://magicmtn.ai/docs/">MagicMtn Docs</a> &nbsp;•&nbsp; <a href="https://magicmtn.ai/registry">Provider Registry</a> &nbsp;•&nbsp; <a href="CONTRIBUTING.md">Contributing</a> &nbsp;•&nbsp; <a href="https://magicmtn.ai/">Cloud service</a></p>
 
 Distributed inference and sandboxed compute platform for agents. The open-source edition of MagicMtn Cloud that runs on your own infrastructure.
