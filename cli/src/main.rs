@@ -16,6 +16,7 @@ mod execution;
 mod images;
 mod mcp;
 mod mode;
+mod model_catalog;
 mod opencode;
 mod pi;
 mod provider_registry;
@@ -619,7 +620,20 @@ impl Api {
         path: &str,
         body: Option<Value>,
     ) -> Result<Value> {
+        self.request_with_headers(method, path, body, &[]).await
+    }
+
+    async fn request_with_headers(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<Value>,
+        headers: &[(&str, &str)],
+    ) -> Result<Value> {
         let mut request = self.authenticated(self.client.request(method, self.base.join(path)?));
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
         if self.local && path.starts_with("v1/images/") && path.ends_with("/prepare") {
             request = request.timeout(std::time::Duration::from_secs(1800));
         }
@@ -641,6 +655,7 @@ impl Api {
         if !status.is_success() {
             bail!("server returned {status}: {}", response.text().await?);
         }
+        model_catalog::observe(self, response.headers());
         Ok(response.json().await?)
     }
 }

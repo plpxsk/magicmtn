@@ -24,7 +24,11 @@ pub enum Commands {
     Install,
     /// Print available models and the default image as JSON
     #[command(hide = true)]
-    Catalog,
+    Catalog {
+        /// Refresh provider model discovery and replace the cached catalog
+        #[arg(long)]
+        refresh: bool,
+    },
     /// Save the default inference model for this account and organization
     #[command(hide = true)]
     Defaults {
@@ -97,7 +101,7 @@ impl Commands {
         match self {
             Self::Account => "account",
             Self::Install => "install",
-            Self::Catalog => "catalog",
+            Self::Catalog { .. } => "catalog",
             Self::Defaults { .. } => "defaults",
             Self::List => "list",
             Self::Create { .. } => "create",
@@ -170,7 +174,7 @@ pub async fn run(api: &Api, command: Commands) -> Result<()> {
             )
             .await;
         }
-        Commands::Catalog => catalog(api).await?,
+        Commands::Catalog { refresh } => catalog_with_refresh(api, refresh).await?,
         Commands::Defaults { model, use_pi } => {
             let catalog = catalog(api).await?;
             let selected_model = use_pi
@@ -301,7 +305,7 @@ pub async fn run(api: &Api, command: Commands) -> Result<()> {
 
 async fn run_local(api: &Api, command: Commands) -> Result<()> {
     let result = match command {
-        Commands::Catalog => api.request(Method::GET, "v1/pi/catalog", None).await?,
+        Commands::Catalog { refresh } => crate::model_catalog::catalog(api, refresh).await?,
         Commands::Defaults { model: Some(model), use_pi: false } => api.request(Method::POST, "v1/pi/defaults", Some(json!({"model_id":model}))).await?,
         Commands::List => api.request(Method::GET, "v1/pi/workspaces", None).await?,
         Commands::LocalCreate { provider, model, idempotency_key } => {
@@ -338,7 +342,11 @@ pub(crate) fn defaults_path(api: &Api, catalog: &Value) -> Result<PathBuf> {
 }
 
 async fn catalog(api: &Api) -> Result<Value> {
-    let mut catalog = api.request(Method::GET, "v1/pi/catalog", None).await?;
+    catalog_with_refresh(api, false).await
+}
+
+async fn catalog_with_refresh(api: &Api, refresh: bool) -> Result<Value> {
+    let mut catalog = crate::model_catalog::catalog(api, refresh).await?;
     let saved = match fs::read(defaults_path(api, &catalog)?) {
         Ok(bytes) => Some(
             serde_json::from_slice::<Value>(&bytes).context("invalid saved workspace defaults")?,

@@ -97,7 +97,7 @@ pub async fn check_current<'e, E: sqlx::Executor<'e, Database = sqlx::Postgres>>
             );
         }
         let enabled: bool =
-            sqlx::query_scalar("SELECT m.status='enabled' AND (m.organization_id IS NULL OR EXISTS(SELECT 1 FROM organization_providers p WHERE p.organization_id=m.organization_id AND p.provider=m.model_configuration->>'provider' AND p.status='enabled')) FROM tenant_models m WHERE m.id=$1")
+            sqlx::query_scalar("SELECT m.status='enabled' AND m.catalog_available AND (m.organization_id IS NULL OR EXISTS(SELECT 1 FROM organization_providers p WHERE p.organization_id=m.organization_id AND p.provider=m.model_configuration->>'provider' AND p.status='enabled')) FROM tenant_models m WHERE m.id=$1")
                 .bind(id)
                 .fetch_optional(executor)
                 .await?

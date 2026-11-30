@@ -64,6 +64,14 @@ pub struct InferenceModel {
     pub max_tokens: u32,
 }
 
+/// Runtime availability for a configured backend, independent of its package.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscoveredModel {
+    pub model: InferenceModel,
+    pub deployment_required: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
@@ -77,6 +85,9 @@ pub struct Capabilities {
     /// Provider-distributed model choices; no entry is selected automatically.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inference_models: Vec<InferenceModel>,
+    /// Credentialed runtime discovery, separate from package inspection.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub inference_model_discovery: bool,
     /// Optional v1 extension. Omitted for inference-only and older providers.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inference_deployment_operations: Vec<InferenceDeploymentOperation>,
@@ -93,6 +104,7 @@ impl Capabilities {
             search: false,
             inference_tasks: vec![],
             inference_models: vec![],
+            inference_model_discovery: false,
             inference_deployment_operations: vec![],
             sandbox_operations: operations,
             editable_surfaces: vec![],
@@ -107,6 +119,7 @@ impl Capabilities {
             search: false,
             inference_tasks: tasks,
             inference_models: vec![],
+            inference_model_discovery: false,
             inference_deployment_operations: vec![],
             sandbox_operations: vec![],
             editable_surfaces: vec![],
@@ -158,6 +171,7 @@ impl Capabilities {
                 .sandbox_operations
                 .contains(&SandboxOperation::ExecBounded),
             Operation::Infer { request } => self.inference_tasks.contains(&request.task),
+            Operation::InferenceModelsList => self.inference_model_discovery,
             Operation::InferenceDeploymentCreate { .. } => self
                 .inference_deployment_operations
                 .contains(&InferenceDeploymentOperation::Create),
@@ -358,6 +372,7 @@ pub enum Operation {
     Infer {
         request: InferenceRequest,
     },
+    InferenceModelsList,
     InferenceDeploymentCreate {
         spec: InferenceDeploymentSpec,
     },
@@ -391,6 +406,7 @@ impl Operation {
             Self::SandboxExec { .. } => "sandbox_exec",
             Self::SandboxExecBounded { .. } => "sandbox_exec_bounded",
             Self::Infer { .. } => "infer",
+            Self::InferenceModelsList => "inference_models_list",
             Self::InferenceDeploymentCreate { .. } => "inference_deployment_create",
             Self::InferenceDeploymentStart { .. } => "inference_deployment_start",
             Self::InferenceDeploymentStatus { .. } => "inference_deployment_status",
@@ -580,6 +596,7 @@ pub enum Value {
     Sandbox(ProviderSandbox),
     SandboxStatus(crate::SandboxState),
     Inference(InferenceResponse),
+    InferenceModels(Vec<DiscoveredModel>),
     InferenceDeployment(InferenceDeployment),
     Text(String),
     Exec(ExecResult),

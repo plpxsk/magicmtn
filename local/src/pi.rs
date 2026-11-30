@@ -3,7 +3,7 @@
 use anyhow::{bail, ensure, Context, Result};
 use axum::{
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     routing::{get, post},
     Json, Router,
 };
@@ -162,19 +162,41 @@ impl Service {
                     continue;
                 }
             }
-            for model in &binding.manifest.capabilities.inference_models {
+            let entries = match magicmtn_engine::provider_model_catalog::models(
+                &self.store(),
+                &self.registry,
+                &binding,
+                false,
+            )
+            .await
+            {
+                Ok(entries) => entries,
+                Err(error) => {
+                    tracing::warn!(connection_id=%binding.connection_id,%error,"provider model catalog unavailable");
+                    continue;
+                }
+            };
+            for entry in entries {
+                let model = entry.model;
                 let hash = Sha256::digest(format!(
                     "{}:{}:{}",
                     binding.connection_id, binding.generation, model.id
                 ));
                 let id = Uuid::from_bytes(hash[..16].try_into().unwrap());
-                models.push(json!({"id":id,"provider":binding.pin.name,"connection_id":binding.connection_id,"source_model_id":model.id,"display_name":model.name,"context_window":model.context_window,"max_tokens":model.max_tokens}));
+                models.push(json!({"id":id,"provider":binding.pin.name,"connection_id":binding.connection_id,"source_model_id":model.id,"display_name":model.name,"context_window":model.context_window,"max_tokens":model.max_tokens,"deployment_required":entry.deployment_required}));
             }
         }
         Ok(models)
     }
     async fn select(&self, id: Uuid) -> Result<Value> {
         let _lock = self.selection.lock().await;
+        ensure!(
+            self.models()
+                .await?
+                .iter()
+                .any(|model| model["id"] == id.to_string()),
+            "select an available provider model"
+        );
         let existing: Option<(Value, Value, Option<Value>)> =
             sqlx::query_as("SELECT binding,model,deployment FROM local_models WHERE id=?")
                 .bind(id.to_string())
@@ -213,11 +235,12 @@ impl Service {
             (binding, model, None)
         };
         let scope = format!("local-model:{id}");
-        if binding
-            .manifest
-            .capabilities
-            .inference_deployment_operations
-            .contains(&InferenceDeploymentOperation::Create)
+        if model["deployment_required"].as_bool().unwrap_or(true)
+            && binding
+                .manifest
+                .capabilities
+                .inference_deployment_operations
+                .contains(&InferenceDeploymentOperation::Create)
         {
             if deployment.is_none() {
                 let value = self
@@ -669,6 +692,7 @@ impl Service {
     pub(crate) fn router(self) -> Router {
         Router::new()
             .route("/v1/pi/catalog", get(catalog))
+            .route("/v1/pi/catalog/refresh", post(refresh_catalog))
             .route("/v1/pi/defaults", post(defaults))
             .route("/v1/pi/workspaces", get(list).post(create))
             .route("/v1/pi/workspaces/:id/session", get(status))
@@ -690,13 +714,48 @@ type Reply = std::result::Result<Json<Value>, (StatusCode, String)>;
 fn failure(error: anyhow::Error) -> (StatusCode, String) {
     (StatusCode::CONFLICT, error.to_string())
 }
-async fn catalog(State(s): State<Service>) -> Reply {
+async fn catalog(State(s): State<Service>, headers: HeaderMap) -> Reply {
     async {
         let default: Option<String> = sqlx::query_scalar("SELECT model_id FROM local_pi_defaults WHERE singleton=1").fetch_optional(&s.db.pool).await?;
         let images = magicmtn_engine::sandbox_images::list(&s.db).await?;
-        Ok(Json(json!({"models":s.models().await?,"defaults":{"model_id":default},"images":images["images"]})))
+        let models = s.models().await?;
+        let default = default.filter(|id| models.iter().any(|model| model["id"] == *id));
+        let mut value = json!({"scope":{"installation_id":s.db.id},"models":models,"defaults":{"model_id":default},"images":images["images"]});
+        magicmtn_engine::provider_model_catalog::conditional_projection(&mut value, headers.get("magic-catalog-models").and_then(|v| v.to_str().ok()))?;
+        Ok(Json(value))
     }.await.map_err(failure)
 }
+async fn refresh_catalog(State(s): State<Service>) -> Reply {
+    let result = async {
+        let values: Vec<Value> =
+            sqlx::query_scalar("SELECT binding FROM provider_connections WHERE status='enabled'")
+                .fetch_all(&s.db.pool)
+                .await?;
+        for value in values {
+            let binding: Binding = serde_json::from_value(value)?;
+            if binding
+                .manifest
+                .capabilities
+                .inference_tasks
+                .iter()
+                .any(|task| task == "chat")
+            {
+                magicmtn_engine::provider_model_catalog::models(
+                    &s.store(),
+                    &s.registry,
+                    &binding,
+                    true,
+                )
+                .await?;
+            }
+        }
+        Ok::<_, anyhow::Error>(())
+    }
+    .await;
+    result.map_err(failure)?;
+    catalog(State(s), HeaderMap::new()).await
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Selection {
@@ -736,6 +795,7 @@ async fn create(State(s): State<Service>, Json(body): Json<New>) -> Reply {
             _ => sqlx::query_scalar::<_,String>("SELECT model_id FROM local_pi_defaults WHERE singleton=1").fetch_optional(&s.db.pool).await?.context("select a default model with /magic default")?.parse()?,
         };
         if let Some((prior,provider)) = &existing { ensure!(*prior == model.to_string() && *provider == body.provider,"creation request differs from its saved selection"); }
+        ensure!(s.models().await?.iter().any(|entry| entry["id"] == model.to_string()), "select an available provider model");
         let binding = s.db.binding(None,None,&body.provider).await?;
         ensure!(binding.manifest.capabilities.sandbox_operations.contains(&SandboxOperation::ExecBounded),"sandbox provider needs bounded execution support");
         let resource: Option<(Option<Value>,String)> = sqlx::query_as("SELECT deployment,state FROM local_models WHERE id=?").bind(model.to_string()).fetch_optional(&s.db.pool).await?;

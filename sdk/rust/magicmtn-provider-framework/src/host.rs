@@ -1,11 +1,11 @@
 //! Private, versioned installations and a reusable host for SDK RPC providers.
 use super::MAX_MESSAGE_BYTES;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{bail, ensure, Context, Result};
 use magicmtn_sdk::plugin::{
-    CREDENTIAL_PROTOCOL_VERSION, CredentialValues, DIAGNOSTIC_PROTOCOL_VERSION, ErrorCode,
-    LOCAL_DIAGNOSTIC_PROTOCOL_VERSION, MANIFEST_VERSION, Operation, Outcome, PROTOCOL_VERSION,
-    ProviderError, ProviderManifest, ProviderStartup, Request, Response, Value,
-    is_credential_protocol, is_diagnostic_protocol,
+    is_credential_protocol, is_diagnostic_protocol, CredentialValues, ErrorCode, Operation,
+    Outcome, ProviderError, ProviderManifest, ProviderStartup, Request, Response, Value,
+    CREDENTIAL_PROTOCOL_VERSION, DIAGNOSTIC_PROTOCOL_VERSION, LOCAL_DIAGNOSTIC_PROTOCOL_VERSION,
+    MANIFEST_VERSION, PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -426,12 +426,29 @@ type Clients = HashMap<(String, String, String, String), Arc<Client>>;
 #[derive(Clone)]
 pub struct Registry {
     root: PathBuf,
+    model_catalog_directory: Option<PathBuf>,
     catalog: Option<Arc<Vec<Release>>>,
     pub gate: Arc<Mutex<()>>,
     clients: Arc<Mutex<Clients>>,
     credentials: Arc<credentials::Credentials>,
 }
 impl Registry {
+    /// Persistent, non-secret model snapshots, separate from package manifests.
+    pub fn model_catalog_directory(&self) -> Option<PathBuf> {
+        self.model_catalog_directory.clone().or_else(|| {
+            std::env::var_os("MAGICMTN_MODEL_CATALOG_DIRECTORY")
+                .map(PathBuf::from)
+                .or_else(|| {
+                    (!self.root.as_os_str().is_empty()).then(|| self.root.join(".model-catalogs"))
+                })
+        })
+    }
+
+    pub fn with_model_catalog_directory(mut self, directory: PathBuf) -> Self {
+        self.model_catalog_directory = Some(directory);
+        self
+    }
+
     pub fn new(root: PathBuf) -> Result<Self> {
         std::fs::create_dir_all(&root)?;
         #[cfg(unix)]
@@ -441,6 +458,7 @@ impl Registry {
         }
         Ok(Self {
             root,
+            model_catalog_directory: None,
             catalog: None,
             gate: Arc::new(Mutex::new(())),
             clients: Arc::new(Mutex::new(HashMap::new())),
@@ -519,6 +537,7 @@ impl Registry {
         }
         Ok(Self {
             root: PathBuf::new(),
+            model_catalog_directory: None,
             catalog: Some(Arc::new(releases)),
             gate: Arc::new(Mutex::new(())),
             clients: Arc::new(Mutex::new(HashMap::new())),

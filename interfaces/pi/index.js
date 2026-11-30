@@ -153,8 +153,12 @@ export default function magicmtn(pi) {
     mode = next;
     return next;
   };
+  let catalogRevision;
+  let accountScope;
   const refreshModels = async (ctx, catalog) => {
-    inference.load(catalog.models, catalog.defaults.model_id);
+    catalogRevision = catalog.catalog_revision;
+    accountScope = catalog.account_scope;
+    inference.load(catalog.models, catalog.defaults.model_id, { scope:catalog.scope, account:accountScope });
     pi.registerProvider(inference.provider);
     // Pi's available-model/auth snapshots refresh asynchronously. Await them
     // before setModel(), and before offering these models in its native picker.
@@ -193,7 +197,7 @@ export default function magicmtn(pi) {
     const account = await magic(["pi", "account"]);
     const previous = mode;
     await synchronizeMode(ctx, account);
-    if (previous === "local" && mode === "cloud" && account.signed_in) {
+    if (mode === "cloud" && account.signed_in && (previous === "local" || (account.catalog_revision && account.catalog_revision !== catalogRevision) || (account.account_scope && account.account_scope !== accountScope))) {
       await refreshModels(ctx, await magic(["pi", "catalog"]));
       updateStatus(ctx.model, ctx);
     }

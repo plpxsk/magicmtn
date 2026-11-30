@@ -1,4 +1,4 @@
-use magicmtn_sdk::plugin::{Operation, Outcome, PROTOCOL_VERSION, Request, Response, Value};
+use magicmtn_sdk::plugin::{Operation, Outcome, Request, Response, Value, PROTOCOL_VERSION};
 
 #[test]
 fn search_extension_preserves_legacy_manifests_and_negotiates_typed_results() {
@@ -41,8 +41,8 @@ fn search_extension_preserves_legacy_manifests_and_negotiates_typed_results() {
 #[test]
 fn sandbox_status_is_negotiated_and_has_typed_results() {
     use magicmtn_sdk::{
-        ProviderSandbox, SandboxState,
         plugin::{Capabilities, SandboxOperation},
+        ProviderSandbox, SandboxState,
     };
     let operation = Operation::SandboxStatus {
         sandbox: ProviderSandbox {
@@ -194,12 +194,10 @@ fn provider_model_choices_are_optional_and_do_not_select_a_default() {
     let legacy = Capabilities::inference(vec!["chat".into()]);
     let wire = serde_json::to_value(&legacy).unwrap();
     assert!(wire.get("inference_models").is_none());
-    assert!(
-        serde_json::from_value::<Capabilities>(wire)
-            .unwrap()
-            .inference_models
-            .is_empty()
-    );
+    assert!(serde_json::from_value::<Capabilities>(wire)
+        .unwrap()
+        .inference_models
+        .is_empty());
     let mut choices = legacy;
     choices.inference_models = vec![InferenceModel {
         id: "example/model".into(),
@@ -256,4 +254,35 @@ fn structured_failure_is_bounded_and_legacy_errors_keep_their_wire_shape() {
         .context
         .insert("bad key".into(), "value".into());
     assert!(failure.validate().is_err());
+}
+
+#[test]
+fn runtime_model_discovery_is_separate_from_package_choices_and_inference() {
+    use magicmtn_sdk::plugin::{Capabilities, DiscoveredModel, InferenceModel, Operation, Value};
+    let mut capabilities = Capabilities::inference(vec!["chat".into()]);
+    assert!(!capabilities.supports(&Operation::InferenceModelsList));
+    assert!(serde_json::to_value(&capabilities)
+        .unwrap()
+        .get("inference_model_discovery")
+        .is_none());
+    capabilities.inference_model_discovery = true;
+    assert!(capabilities.supports(&Operation::InferenceModelsList));
+    assert_eq!(
+        serde_json::to_value(Operation::InferenceModelsList).unwrap(),
+        serde_json::json!({"name":"inference_models_list"})
+    );
+    let value = Value::InferenceModels(vec![DiscoveredModel {
+        model: InferenceModel {
+            id: "fixture/alpha".into(),
+            name: "Alpha".into(),
+            context_window: 8192,
+            max_tokens: 2048,
+        },
+        deployment_required: false,
+    }]);
+    let encoded = serde_json::to_vec(&value).unwrap();
+    assert!(matches!(
+        serde_json::from_slice::<Value>(&encoded).unwrap(),
+        Value::InferenceModels(_)
+    ));
 }

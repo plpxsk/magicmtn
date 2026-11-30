@@ -11,6 +11,7 @@ pub mod model_runtime;
 pub mod models;
 
 pub mod library;
+pub mod provider_model_catalog;
 pub mod registry_scope;
 pub mod sandbox_lifecycle;
 

@@ -146,14 +146,19 @@ mod tests {
         for name in ["fireworks", "e2b", "future-private-provider"] {
             assert!(!contains(name));
         }
-        assert!(crate::library::catalog()["inference_providers"]
-            .get("fireworks")
-            .is_some());
-        assert!(library()["inference_providers"].get("fireworks").is_none());
     }
     #[test]
     fn public_model_preserves_selection_without_disclosing_adapter() {
-        let mut fields = crate::library::default_model("fireworks").unwrap();
+        let mut fields = crate::provider_model_catalog::fields(
+            "fireworks",
+            &magicmtn_sdk::plugin::InferenceModel {
+                id: "synthetic-model".into(),
+                name: "Synthetic model".into(),
+                context_window: 32768,
+                max_tokens: 4096,
+            },
+        )
+        .unwrap();
         let name = fields.display_name.clone();
         let id = uuid::Uuid::new_v4();
         model_fields(id, &mut fields);
