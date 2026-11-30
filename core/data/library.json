@@ -114,7 +114,13 @@
     "google": {
       "model": "google/gemini-3.5-flash",
       "model_display_name": "Gemini 3.5 Flash",
-      "parameters": {}
+      "parameters": {},
+      "additional_models": [
+        {
+          "display_name": "Gemini 4 Carbon",
+          "model": "google/gemini-4-carbon"
+        }
+      ]
     }
   },
   "sandbox_providers": [
