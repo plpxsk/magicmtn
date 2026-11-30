@@ -216,7 +216,7 @@ impl CloudDefaults {
             ensure!(
                 matches!(
                     name.as_str(),
-                    "modal" | "e2b" | "boat" | "fireworks" | "baseten" | "aws"
+                    "modal" | "e2b" | "boat" | "fireworks" | "baseten" | "aws" | "google"
                 ) && unique.insert(name.clone()),
                 "unsupported or duplicate cloud default provider"
             );
@@ -320,6 +320,7 @@ impl CloudDefaults {
                 "fireworks" => "Fireworks AI",
                 "baseten" => "Baseten",
                 "aws" => "AWS Bedrock",
+                "google" => "Google Cloud",
                 _ => unreachable!(),
             };
             sqlx::query("INSERT INTO provider_connections(id,organization_id,connection_ref,display_name,provider,provider_pin,manifest,configuration,credential_ref) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)")

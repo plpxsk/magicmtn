@@ -110,6 +110,11 @@
           "model": "us.openai.gpt-6-luna"
         }
       ]
+    },
+    "google": {
+      "model": "google/gemini-3.5-flash",
+      "model_display_name": "Gemini 3.5 Flash",
+      "parameters": {}
     }
   },
   "sandbox_providers": [
