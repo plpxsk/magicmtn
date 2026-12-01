@@ -1,7 +1,12 @@
 //! Durable connection snapshots separate customer choices from provider software.
 use crate::workspace::{self, State};
 use anyhow::{ensure, Context};
-use axum::{extract::Path, http::StatusCode, routing::get, Json, Router};
+use axum::{
+    extract::{FromRef, Path, State as HostState},
+    http::StatusCode,
+    routing::get,
+    Json, Router,
+};
 use magicmtn_provider_framework::host::{Installed, Pin, ProcessEnvironment, Registry};
 use magicmtn_sdk::plugin::{Operation, ProviderManifest, Value as ProviderValue};
 use serde::{Deserialize, Serialize};
@@ -51,6 +56,20 @@ impl workspace::WorkspaceState for ConnectionState {
     fn with_pool(mut self, pool: PgPool) -> Self {
         self.pool = pool;
         self
+    }
+}
+// Only the database pool varies with the authenticated workspace. Registry paths
+// and provider executables always come directly from the host's Axum state.
+#[derive(Clone)]
+struct ConnectionPool(PgPool);
+impl FromRef<ConnectionState> for ConnectionPool {
+    fn from_ref(state: &ConnectionState) -> Self {
+        Self(state.pool.clone())
+    }
+}
+impl workspace::WorkspaceState for ConnectionPool {
+    fn with_pool(self, pool: PgPool) -> Self {
+        Self(pool)
     }
 }
 type Reply = Result<Json<Value>, (StatusCode, String)>;
@@ -516,12 +535,16 @@ fn validate_input(
     );
     Ok(release)
 }
-async fn create(State(s): State<ConnectionState>, Json(mut input): Json<ConnectionInput>) -> Reply {
+async fn create(
+    HostState(host): HostState<ConnectionState>,
+    State(ConnectionPool(pool)): State<ConnectionPool>,
+    Json(mut input): Json<ConnectionInput>,
+) -> Reply {
     crate::public_providers::require(&input.provider)?;
-    let release = validate_input(&mut input, &s.registry, false, false).map_err(failure)?;
+    let release = validate_input(&mut input, &host.registry, false, false).map_err(failure)?;
     let id = Uuid::new_v4();
     let reference = format!("connection:{id}");
-    let mut tx = s.pool.begin().await.map_err(failure)?;
+    let mut tx = pool.begin().await.map_err(failure)?;
     sqlx::query("INSERT INTO organization_providers(organization_id,provider,version) VALUES(magicmtn_current_organization(),$1,$2) ON CONFLICT(organization_id,provider) DO UPDATE SET status='enabled'")
         .bind(&input.provider).bind(&input.version).execute(&mut *tx).await.map_err(failure)?;
     let row=sqlx::query("INSERT INTO provider_connections(id,connection_ref,display_name,provider,provider_pin,manifest,configuration,credential_ref,runner_id,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *")
@@ -561,7 +584,7 @@ async fn create(State(s): State<ConnectionState>, Json(mut input): Json<Connecti
             .any(|task| task == "chat")
     {
         if let Err(error) =
-            crate::provider_model_catalog::refresh_postgres(&s.pool, &s.registry, &binding, false)
+            crate::provider_model_catalog::refresh_postgres(&pool, &host.registry, &binding, false)
                 .await
         {
             tracing::warn!(connection_id=%binding.connection_id, %error, "provider model discovery failed; previous inventory retained");
@@ -570,18 +593,20 @@ async fn create(State(s): State<ConnectionState>, Json(mut input): Json<Connecti
     Ok(Json(public_binding(binding)))
 }
 async fn update(
-    State(s): State<ConnectionState>,
+    HostState(host): HostState<ConnectionState>,
+    State(ConnectionPool(pool)): State<ConnectionPool>,
     Path(id): Path<Uuid>,
     Json(mut input): Json<ConnectionInput>,
 ) -> Reply {
     crate::public_providers::require(&input.provider)?;
     let retain_local:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM provider_connections WHERE id=$1 AND credential_ref=$2 AND provider=$3)")
-        .bind(id).bind(&input.credential_ref).bind(&input.provider).fetch_one(&s.pool).await.map_err(failure)?;
-    let release = validate_input(&mut input, &s.registry, retain_local, false).map_err(failure)?;
+        .bind(id).bind(&input.credential_ref).bind(&input.provider).fetch_one(&pool).await.map_err(failure)?;
+    let release =
+        validate_input(&mut input, &host.registry, retain_local, false).map_err(failure)?;
     let row=sqlx::query("UPDATE provider_connections SET display_name=$2,provider_pin=$3,manifest=$4,configuration=$5,credential_ref=$6,runner_id=$7,status=$8,generation=generation+1,updated_at=now() WHERE id=$1 AND provider=$9 AND generation=$10 RETURNING *")
         .bind(id).bind(&input.display_name).bind(json!(release.pin())).bind(json!(release.manifest)).bind(json!(input.configuration))
         .bind(&input.credential_ref).bind(input.runner_id).bind(&input.status).bind(&input.provider).bind(input.expected_generation)
-        .fetch_optional(&s.pool).await.map_err(failure)?.ok_or_else(||failure("generation conflict"))?;
+        .fetch_optional(&pool).await.map_err(failure)?.ok_or_else(||failure("generation conflict"))?;
     let binding = Binding::decode(&row).map_err(failure)?;
     if input.status == "enabled"
         && binding
@@ -592,7 +617,7 @@ async fn update(
             .any(|task| task == "chat")
     {
         if let Err(error) =
-            crate::provider_model_catalog::refresh_postgres(&s.pool, &s.registry, &binding, false)
+            crate::provider_model_catalog::refresh_postgres(&pool, &host.registry, &binding, false)
                 .await
         {
             tracing::warn!(connection_id=%binding.connection_id, %error, "provider model discovery failed; previous inventory retained");
@@ -600,10 +625,14 @@ async fn update(
     }
     Ok(Json(public_binding(binding)))
 }
-async fn refresh_models(State(s): State<ConnectionState>, Path(id): Path<Uuid>) -> Reply {
-    let binding = by_id(&s.pool, id).await.map_err(failure)?;
+async fn refresh_models(
+    HostState(host): HostState<ConnectionState>,
+    State(ConnectionPool(pool)): State<ConnectionPool>,
+    Path(id): Path<Uuid>,
+) -> Reply {
+    let binding = by_id(&pool, id).await.map_err(failure)?;
     crate::public_providers::require(&binding.pin.name)?;
-    crate::provider_model_catalog::refresh_postgres(&s.pool, &s.registry, &binding, true)
+    crate::provider_model_catalog::refresh_postgres(&pool, &host.registry, &binding, true)
         .await
         .map_err(failure)?;
     Ok(Json(json!({"refreshed":true})))
@@ -1188,6 +1217,51 @@ pub fn local_configuration(provider: &str) -> BTreeMap<String, String> {
 mod tests {
     use super::*;
     use sha2::Digest;
+    #[tokio::test]
+    async fn workspace_pool_does_not_replace_host_registry() {
+        use axum::{
+            body::{to_bytes, Body},
+            http::Request,
+        };
+        use tower::ServiceExt;
+
+        async fn inspect(
+            HostState(host): HostState<ConnectionState>,
+            State(ConnectionPool(pool)): State<ConnectionPool>,
+        ) -> Json<Value> {
+            Json(json!({
+                "database": pool.connect_options().get_database(),
+                "catalog_directory": host.registry.model_catalog_directory(),
+            }))
+        }
+
+        let directory = tempfile::tempdir().unwrap();
+        let host = ConnectionState {
+            pool: PgPool::connect_lazy("postgresql://localhost/host").unwrap(),
+            registry: Registry::from_releases(vec![])
+                .unwrap()
+                .with_model_catalog_directory(directory.path().to_path_buf()),
+        };
+        let app = Router::new().route("/", get(inspect)).with_state(host);
+        let mut request = Request::builder()
+            .uri("/?model_catalog_directory=../../outside")
+            .header("model-catalog-directory", "../../outside")
+            .body(Body::empty())
+            .unwrap();
+        request
+            .extensions_mut()
+            .insert(workspace::WorkspaceContext {
+                id: Uuid::new_v4(),
+                pool: PgPool::connect_lazy("postgresql://localhost/tenant").unwrap(),
+            });
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(body["database"], "tenant");
+        assert_eq!(body["catalog_directory"], json!(directory.path()));
+    }
+
     #[test]
     fn e2b_template_additions_preserve_pinned_images() {
         let key = "MAGICMTN_E2B_TEMPLATES".to_owned();
