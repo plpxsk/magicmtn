@@ -47,5 +47,11 @@ pub struct InferenceResponse {
 /// Unsupported tasks, inputs, or parameters must return an error rather than
 /// being silently ignored. Streaming is a separate future capability.
 pub trait InferenceBackend: Send + Sync {
+    /// Enumerate selectable chat models for this configured backend. Hosts cache
+    /// this result and refresh it after provider or connection changes.
+    fn list_models(&self) -> BoxFuture<'_, Vec<crate::plugin::DiscoveredModel>> {
+        Box::pin(async { anyhow::bail!("model discovery unsupported") })
+    }
+
     fn infer<'a>(&'a self, request: &'a InferenceRequest) -> BoxFuture<'a, InferenceResponse>;
 }

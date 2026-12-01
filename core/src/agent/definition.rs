@@ -224,7 +224,7 @@ async fn snapshots(
     for id in &selection.model_ids {
         actor.model(*id)?;
         let row =
-            sqlx::query("SELECT * FROM tenant_models WHERE id=$1 AND status='enabled' FOR SHARE")
+            sqlx::query("SELECT * FROM tenant_models WHERE id=$1 AND status='enabled' AND catalog_available FOR SHARE")
                 .bind(id)
                 .fetch_optional(&mut **tx)
                 .await
@@ -423,7 +423,7 @@ async fn activate_in(
         let id: Uuid = serde_json::from_value(e["model_id"].clone()).map_err(invalid)?;
         actor.model(id)?;
         let enabled: bool =
-            sqlx::query_scalar("SELECT status='enabled' FROM tenant_models WHERE id=$1 FOR SHARE")
+            sqlx::query_scalar("SELECT status='enabled' AND catalog_available FROM tenant_models WHERE id=$1 FOR SHARE")
                 .bind(id)
                 .fetch_optional(&mut **tx)
                 .await

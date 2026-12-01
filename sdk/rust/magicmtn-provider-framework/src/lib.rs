@@ -1,10 +1,10 @@
 //! Shared persistent JSON RPC runner for independently packaged providers.
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{anyhow, bail, Context, Result};
 use magicmtn_sdk::plugin::{
-    Capabilities, CredentialSpec, CredentialValues, ErrorCode, LOCAL_DIAGNOSTIC_PROTOCOL_VERSION,
-    MANIFEST_VERSION, Operation, Outcome, PROTOCOL_VERSION, ProviderError, ProviderFailure,
-    ProviderManifest, ProviderStartupInput, Request, Response, Value, is_credential_protocol,
-    is_diagnostic_protocol,
+    is_credential_protocol, is_diagnostic_protocol, Capabilities, CredentialSpec, CredentialValues,
+    ErrorCode, Operation, Outcome, ProviderError, ProviderFailure, ProviderManifest,
+    ProviderStartupInput, Request, Response, Value, LOCAL_DIAGNOSTIC_PROTOCOL_VERSION,
+    MANIFEST_VERSION, PROTOCOL_VERSION,
 };
 use magicmtn_sdk::{
     BoxFuture, InferenceBackend, InferenceDeploymentBackend, SandboxBackend, SearchEngineBackend,
@@ -389,6 +389,9 @@ pub async fn run_inference(
         Box::pin(async move {
             match operation {
                 Operation::Infer { request } => backend.infer(&request).await.map(Value::Inference),
+                Operation::InferenceModelsList => {
+                    backend.list_models().await.map(Value::InferenceModels)
+                }
                 _ => Err(anyhow!("unsupported inference operation")),
             }
         })
@@ -457,6 +460,9 @@ pub async fn run_sandbox_with_inference(
                     .await
                     .map(|()| Value::Done),
                 Operation::Infer { request } => backend.infer(&request).await.map(Value::Inference),
+                Operation::InferenceModelsList => {
+                    backend.list_models().await.map(Value::InferenceModels)
+                }
                 _ => Err(anyhow!("unsupported operation")),
             }
         })
@@ -479,6 +485,9 @@ pub async fn run_inference_with_deployments(
         Box::pin(async move {
             match operation {
                 Operation::Infer { request } => backend.infer(&request).await.map(Value::Inference),
+                Operation::InferenceModelsList => {
+                    backend.list_models().await.map(Value::InferenceModels)
+                }
                 Operation::InferenceDeploymentCreate { spec } => {
                     backend.create(&spec).await.map(Value::InferenceDeployment)
                 }
@@ -533,11 +542,9 @@ mod diagnostic_tests {
         }
         let legacy = failure_outcome(&error, 2, false);
         assert!(matches!(legacy, Outcome::Error(_)));
-        assert!(
-            !serde_json::to_string(&legacy)
-                .unwrap()
-                .contains("diagnostics")
-        );
+        assert!(!serde_json::to_string(&legacy)
+            .unwrap()
+            .contains("diagnostics"));
         failure.diagnostics.reason = "secret invalid reason".into();
         let error = anyhow::Error::new(failure);
         let output = failure_outcome(&error, 4, false);

@@ -64,7 +64,29 @@ impl Database {
         registry: &Registry,
         overrides: &std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>>,
     ) -> Result<()> {
-        for release in registry.list()?.into_iter().filter(|r| {
+        let releases = registry.list()?;
+        let active: std::collections::HashSet<_> = releases
+            .iter()
+            .filter(|r| {
+                r.active
+                    && r.package.os == std::env::consts::OS
+                    && r.package.arch == std::env::consts::ARCH
+            })
+            .map(|r| r.package.name.clone())
+            .collect();
+        let existing: Vec<(String, String)> =
+            sqlx::query_as("SELECT id,provider FROM provider_connections WHERE status='enabled'")
+                .fetch_all(&self.pool)
+                .await?;
+        for (id, provider) in existing {
+            if !active.contains(&provider) {
+                sqlx::query("UPDATE provider_connections SET status='disabled' WHERE id=?")
+                    .bind(id)
+                    .execute(&self.pool)
+                    .await?;
+            }
+        }
+        for release in releases.into_iter().filter(|r| {
             r.active
                 && r.package.os == std::env::consts::OS
                 && r.package.arch == std::env::consts::ARCH
@@ -100,7 +122,7 @@ impl Database {
             };
             // Apply startup settings and provider upgrades to future sandboxes.
             // Existing resources retain their original binding and release pin.
-            sqlx::query("INSERT INTO provider_connections(id,reference,provider,binding) VALUES(?,?,?,?) ON CONFLICT(reference) DO UPDATE SET binding=json_set(excluded.binding,'$.connection_id',json_extract(provider_connections.binding,'$.connection_id'),'$.generation',json_extract(provider_connections.binding,'$.generation')+1) WHERE json_extract(provider_connections.binding,'$.configuration')<>json_extract(excluded.binding,'$.configuration') OR json_extract(provider_connections.binding,'$.pin')<>json_extract(excluded.binding,'$.pin')").bind(binding.connection_id.to_string()).bind(&binding.connection_ref).bind(name).bind(json!(binding)).execute(&self.pool).await?;
+            sqlx::query("INSERT INTO provider_connections(id,reference,provider,binding) VALUES(?,?,?,?) ON CONFLICT(reference) DO UPDATE SET status='enabled',binding=json_set(excluded.binding,'$.connection_id',json_extract(provider_connections.binding,'$.connection_id'),'$.generation',json_extract(provider_connections.binding,'$.generation')+1) WHERE json_extract(provider_connections.binding,'$.configuration')<>json_extract(excluded.binding,'$.configuration') OR json_extract(provider_connections.binding,'$.pin')<>json_extract(excluded.binding,'$.pin') OR provider_connections.status<>'enabled'").bind(binding.connection_id.to_string()).bind(&binding.connection_ref).bind(name).bind(json!(binding)).execute(&self.pool).await?;
         }
         // Retain and validate frozen releases, including resources awaiting cleanup.
         let mut bindings: Vec<Value> =
@@ -109,7 +131,7 @@ impl Database {
                 .await?;
         bindings.extend(sqlx::query_scalar::<_,Value>("SELECT json_extract(record,'$.metadata._magicmtn_connection') FROM sandboxes WHERE status<>'ended'").fetch_all(&self.pool).await?);
         bindings.extend(
-            sqlx::query_scalar::<_, Value>("SELECT binding FROM local_models")
+            sqlx::query_scalar::<_, Value>("SELECT m.binding FROM local_models m WHERE EXISTS(SELECT 1 FROM local_pi_sessions s WHERE s.model_id=m.id AND s.desired<>'terminated')")
                 .fetch_all(&self.pool)
                 .await?,
         );

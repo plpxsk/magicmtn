@@ -58,9 +58,12 @@ impl LocalCredentials {
         registry: Registry,
         directory: &Path,
     ) -> Result<Self> {
-        let rows: Vec<Stored> = sqlx::query_as("SELECT connection_id, provider, account, version, nonce, ciphertext FROM provider_credentials")
+        let rows: Vec<Stored> = sqlx::query_as("SELECT p.connection_id, p.provider, p.account, p.version, p.nonce, p.ciphertext FROM provider_credentials p JOIN provider_connections c ON c.id=p.connection_id WHERE c.status='enabled'")
             .fetch_all(&database.pool).await?;
-        let key = load_key(directory, rows.is_empty())?;
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM provider_credentials")
+            .fetch_one(&database.pool)
+            .await?;
+        let key = load_key(directory, count == 0)?;
         let service = Self {
             database,
             registry,
@@ -237,7 +240,30 @@ impl LocalCredentials {
                 values: Arc::new(values),
                 expires_at: None,
             },
-        )
+        )?;
+        let binding = self
+            .database
+            .binding(Some(binding.connection_id), None, &binding.pin.name)
+            .await?;
+        if binding
+            .manifest
+            .capabilities
+            .inference_tasks
+            .iter()
+            .any(|task| task == "chat")
+        {
+            if let Err(error) = magicmtn_engine::provider_model_catalog::models(
+                &magicmtn_engine::sandbox_storage::Store::Sqlite(self.database.clone()),
+                &self.registry,
+                &binding,
+                true,
+            )
+            .await
+            {
+                tracing::warn!(connection_id=%binding.connection_id, %error, "provider model discovery failed; previous catalog retained");
+            }
+        }
+        Ok(())
     }
 }
 

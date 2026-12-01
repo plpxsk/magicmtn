@@ -12,7 +12,8 @@ export function uniqueModels(entries, defaultId) {
 // provider only supplies account models and a short-lived grant for each request.
 export function createInferenceProvider(request, { now = Date.now, api = openAICompletionsApi() } = {}) {
   let active = false;
-  let revision = 0;
+  let authorizationEpoch = 0;
+  let catalogScope = "null";
   let models = new Map();
   let catalog = new Map();
   let aliases = new Map();
@@ -25,10 +26,11 @@ export function createInferenceProvider(request, { now = Date.now, api = openAIC
     signal?.throwIfAborted();
     const cached = grants.get(id);
     if (cached && cached.expiresAt > now()) return cached.config;
-    const current = revision;
+    const current = authorizationEpoch;
+    const entry = JSON.stringify(catalog.get(id));
     const config = await request(["pi", "inference", "--model", id], signal);
     signal?.throwIfAborted();
-    if (!active || current !== revision) throw new Error("MagicMtn account models changed; select the model again.");
+    if (!active || current !== authorizationEpoch || entry !== JSON.stringify(catalog.get(id))) throw new Error("MagicMtn account models changed; select the model again.");
     const definition = config.models?.find((model) => model.id === id);
     if (!definition || config.api !== "openai-completions" || !config.apiKey || !config.baseUrl) {
       throw new Error("Invalid MagicMtn inference configuration");
@@ -71,9 +73,16 @@ export function createInferenceProvider(request, { now = Date.now, api = openAIC
       stream: forward("stream"),
       streamSimple: forward("streamSimple"),
     },
-    load(entries, defaultId) {
-      revision += 1;
-      grants.clear();
+    load(entries, defaultId, scope) {
+      const nextScope = JSON.stringify(scope ?? null);
+      if (nextScope !== catalogScope) {
+        authorizationEpoch += 1;
+        grants.clear();
+        catalogScope = nextScope;
+      }
+      const previous = models;
+      const unchanged = new Set(entries.filter((entry) => JSON.stringify(catalog.get(entry.id)) === JSON.stringify(entry)).map((entry) => entry.id));
+      for (const id of grants.keys()) if (!unchanged.has(id)) grants.delete(id);
       catalog = new Map(entries.map((entry) => [entry.id, entry]));
       visibleIds = new Set(uniqueModels(entries, defaultId).map((entry) => entry.id));
       aliases = new Map();
@@ -82,17 +91,21 @@ export function createInferenceProvider(request, { now = Date.now, api = openAIC
           .toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-|-$/g, "");
         const id = `${entry.provider}/${stem || "model"}:${entry.id.slice(0, 8)}`;
         aliases.set(id, entry.id);
+        if (unchanged.has(entry.id) && grants.has(entry.id)) return [entry.id, { ...previous.get(entry.id), id }];
+        const contextWindow = Number.isFinite(entry.context_window) && entry.context_window > 0 ? entry.context_window : 32768;
+        const outputTokens = entry.max_output_tokens ?? entry.max_tokens;
+        const maxTokens = Number.isFinite(outputTokens) && outputTokens > 0 ? Math.min(outputTokens, contextWindow) : Math.min(4096, contextWindow);
         return [entry.id, {
           id, name: entry.display_name, provider: "magicmtn", api: "openai-completions",
           // Requests always resolve the real endpoint before reaching Pi's adapter.
           baseUrl: "", reasoning: false, input: ["text"],
-          contextWindow: 32768, maxTokens: 4096,
+          contextWindow, maxTokens,
           cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         }];
       }));
       active = entries.length > 0;
     },
-    clear() { active = false; revision += 1; models.clear(); catalog.clear(); aliases.clear(); visibleIds.clear(); grants.clear(); },
+    clear() { active = false; authorizationEpoch += 1; catalogScope = "null"; models.clear(); catalog.clear(); aliases.clear(); visibleIds.clear(); grants.clear(); },
     model(id) { return catalog.get(aliases.get(id) || id); },
     idFor(id) { return models.get(id)?.id; },
     authorize,

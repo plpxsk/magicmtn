@@ -281,10 +281,19 @@ pub(crate) async fn account(api: &Api) -> Result<Value> {
         "could not check MagicMtn sign-in ({})",
         response.status()
     );
+    crate::model_catalog::observe(api, response.headers());
+    let revision = response
+        .headers()
+        .get("magic-catalog-revision")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let user: Value = response.json().await.context("invalid account response")?;
-    Ok(
-        json!({"signed_in":true,"user":{"display_name":required_string(&user,"display_name")?,"email":required_string(&user,"email")?}}),
-    )
+    let mut account = json!({"signed_in":true,"user":{"display_name":required_string(&user,"display_name")?,"email":required_string(&user,"email")?}});
+    if let Some(revision) = revision {
+        account["catalog_revision"] = json!(revision);
+    }
+    account["account_scope"] = json!(crate::model_catalog::session_scope(api)?);
+    Ok(account)
 }
 
 async fn account_organization(api: &Api) -> Result<Option<Value>> {
@@ -345,7 +354,7 @@ mod tests {
         api.token = Some("valid".into());
         assert_eq!(
             account(&api).await?,
-            json!({"signed_in":true,"user":{"display_name":"Rodrigo","email":"rodrigo@example.test"}})
+            json!({"signed_in":true,"user":{"display_name":"Rodrigo","email":"rodrigo@example.test"},"account_scope":crate::model_catalog::session_scope(&api)?})
         );
         server.abort();
         Ok(())

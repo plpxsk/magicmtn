@@ -81,8 +81,10 @@ test("duplicate display names appear once and retain backend routing and saved m
   assert.equal(f.requests.at(-1).args.at(-1), duplicate.id);
   assert.equal((await f.sent.at(-1).options.onPayload({})).model, duplicate.id);
 
+  const requestsBeforeReuse = f.requests.length;
   await f.inference.provider.streamSimple({ ...selected, id: originalId }, {}).result();
-  assert.equal(f.requests.at(-1).args.at(-1), "alpha");
+  assert.equal(f.requests.length, requestsBeforeReuse);
+  assert.equal((await f.sent.at(-1).options.onPayload({})).model, "alpha");
   assert.equal(f.inference.provider.getModels().length, 2);
 });
 
@@ -128,4 +130,27 @@ test("a grant for a different model is rejected", async () => {
   const inference = createInferenceProvider(async () => grant("beta"));
   inference.load(entries);
   await assert.rejects(inference.authorize("alpha"), /Invalid MagicMtn inference configuration/);
+});
+
+
+test("catalog refresh preserves unchanged grants and invalidates changed models and scopes", async () => {
+  const f = fixture();
+  await f.inference.authorize("alpha");
+  await f.inference.authorize("beta");
+  f.inference.load([...entries, { id:"gamma", display_name:"Gamma", provider:"fixture" }]);
+  await f.inference.authorize("alpha");
+  await f.inference.authorize("beta");
+  assert.equal(f.requests.length,2);
+  f.inference.load([{...entries[0], context_window:16384, max_output_tokens:1024}, entries[1]]);
+  const alpha=f.inference.provider.getModels().find((model)=>model.name==="Alpha");
+  assert.equal(alpha.contextWindow,16384);
+  assert.equal(alpha.maxTokens,1024);
+  await f.inference.authorize("alpha");
+  await f.inference.authorize("beta");
+  assert.equal(f.requests.length,3);
+  f.inference.load(entries, undefined, {organization_id:"another"});
+  await f.inference.authorize("beta");
+  assert.equal(f.requests.length,4);
+  f.inference.load([entries[1]], undefined, {organization_id:"another"});
+  await assert.rejects(f.inference.authorize("alpha"), /available model/);
 });

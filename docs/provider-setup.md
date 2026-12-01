@@ -67,3 +67,20 @@ magic images prepare canonical --provider modal
 ```
 
 Configuration creates or selects the Modal app and stores its immutable ID. Verification reports missing or inaccessible apps without creating replacements. Image preparation imports and validates the image in that app. Ordinary sandbox operations reuse the saved configuration and prepared image; they never install dependencies or invoke provider setup.
+
+
+## Discover available models
+
+An inference provider declares `inference_model_discovery: true` in its capabilities and implements `InferenceBackend::list_models`. The `inference_models_list` runtime operation returns `DiscoveredModel` entries containing an `InferenceModel` and `deployment_required`. Return selectable chat models with tool support, their context and output budgets, and whether selection needs a serving deployment. Package inspection remains independent of credentials and backend connectivity.
+
+MagicMtn caches each connection's result in memory and on disk. Provider version, configuration, and connection-generation changes invalidate that snapshot. Account configuration and explicit refresh also update it. Provider removal removes its offerings from future selections; existing sessions retain their frozen bindings. An unsuccessful refresh preserves the last successful snapshot.
+
+After changing the backend's models outside MagicMtn, refresh the local catalog:
+
+```sh
+magic --local pi catalog --refresh
+```
+
+For a PostgreSQL installation, refresh a configured connection with `POST /v1/provider-connections/<CONNECTION_UUID>/models/refresh`. Discovered registrations keep their identities and user settings. Catalog availability is stored separately from an administrator's enabled/disabled setting, and manually registered models retain their own lifecycle.
+
+Mutable SDK registries persist snapshots beneath their provider directory in `.model-catalogs`. Hosts using immutable deployment catalogs can supply a writable directory with `Registry::with_model_catalog_directory` or `MAGICMTN_MODEL_CATALOG_DIRECTORY`.

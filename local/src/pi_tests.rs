@@ -183,6 +183,10 @@ async fn request(app: &Router, method: &str, path: &str, body: Value) -> (Status
 }
 
 async fn fixture() -> Result<(tempfile::TempDir, Service)> {
+    fixture_with_discovery(false).await
+}
+
+async fn fixture_with_discovery(discovery: bool) -> Result<(tempfile::TempDir, Service)> {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir()?;
     let guest = dir.path().join("guest");
@@ -207,7 +211,16 @@ for line in sys.stdin:
 "#,
     )?;
     std::fs::set_permissions(&pi, std::fs::Permissions::from_mode(0o700))?;
-    let caps = json!({"inference_tasks":["chat"],"inference_models":[{"id":"model-alpha","name":"Alpha","context_window":32768,"max_tokens":4096},{"id":"model-beta","name":"Beta","context_window":65536,"max_tokens":8192}],"inference_deployment_operations":["create","status","delete"],"sandbox_operations":["prepare_image","create","status","exec_bounded","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false});
+    let mut caps = json!({"inference_tasks":["chat"],"inference_models":[{"id":"model-alpha","name":"Alpha","context_window":32768,"max_tokens":4096},{"id":"model-beta","name":"Beta","context_window":65536,"max_tokens":8192}],"inference_deployment_operations":["create","status","delete"],"sandbox_operations":["prepare_image","create","status","exec_bounded","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false});
+    caps["inference_model_discovery"] = json!(discovery);
+    let catalog_source = dir.path().join("catalog-source.json");
+    let entries: Vec<_> = caps["inference_models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|model| json!({"model":model,"deployment_required":false}))
+        .collect();
+    std::fs::write(&catalog_source, serde_json::to_vec(&entries)?)?;
     let manifest = json!({"manifest_version":1,"provider_version":"0.1.0","capabilities":caps});
     let script = dir.path().join("provider");
     let source = format!(
@@ -220,6 +233,7 @@ for line in sys.stdin:
     with open({events},'a') as log: log.write(json.dumps(op)+'\n')
     op=op.get('arguments',{{}})
     if name=='describe': result={{'kind':'description','value':manifest}}
+    elif name=='inference_models_list': result={{'kind':'inference_models','value':json.loads(pathlib.Path({catalog_source}).read_text())}}
     elif name=='inference_deployment_create':
         assert len(op['spec']['name'])<=64
         result={{'kind':'inference_deployment','value':{{'resource':{{'provider_id':'endpoint-test'}},'model':op['spec']['model'],'inference_model':'endpoint:test','state':'ready','ready_replicas':1}}}}
@@ -253,6 +267,7 @@ for line in sys.stdin:
 "#,
         manifest = serde_json::to_string(&manifest.to_string())?,
         guest = serde_json::to_string(&guest.to_string_lossy())?,
+        catalog_source = serde_json::to_string(&catalog_source.to_string_lossy())?,
         events = serde_json::to_string(&dir.path().join("events").to_string_lossy())?,
         transport_failure =
             serde_json::to_string(&dir.path().join("transport-failure").to_string_lossy())?,
@@ -267,7 +282,8 @@ for line in sys.stdin:
     let release: Release = serde_json::from_value(
         json!({"package":{"name":"test-local","version":"0.1.0","protocol_version":1,"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"sha256":hex::encode(Sha256::digest(source.as_bytes()))},"manifest":manifest,"active":true,"executable":script}),
     )?;
-    let registry = Registry::from_releases(vec![release])?;
+    let registry = Registry::from_releases(vec![release])?
+        .with_model_catalog_directory(dir.path().join("model-catalogs"));
     let db = Database::open(&dir.path().join("local.sqlite3")).await?;
     db.bootstrap(&registry).await?;
     magicmtn_engine::sandbox_images::seed(&db).await?;
@@ -561,5 +577,78 @@ async fn selected_model_endpoint_and_pi_survive_detach_and_host_restart() -> Res
     );
     recovered.exchange(id, json!({"desired":"stopped"})).await?;
     recovered.registry.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn runtime_catalog_is_cached_and_refreshes_without_deploying_models() -> Result<()> {
+    let (directory, service) = fixture_with_discovery(true).await?;
+    let source = directory.path().join("catalog-source.json");
+    let app = service.clone().router();
+    let (status, first) = request(&app, "GET", "/v1/pi/catalog", Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(first["models"].as_array().unwrap().len(), 2);
+    let id: Uuid = serde_json::from_value(first["models"][0]["id"].clone())?;
+    service.select(id).await?;
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/v1/pi/catalog")
+                .header(
+                    "magic-catalog-models",
+                    first["models_revision"].as_str().unwrap(),
+                )
+                .body(Body::empty())?,
+        )
+        .await?;
+    let conditional: Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 1024 * 1024).await?)?;
+    assert_eq!(conditional["models_unchanged"], true);
+    assert!(conditional.get("models").is_none());
+    assert_eq!(conditional["defaults"]["model_id"], id.to_string());
+    let operations = std::fs::read_to_string(directory.path().join("events"))?;
+    assert_eq!(
+        operations
+            .lines()
+            .filter(|line| line.contains("inference_models_list"))
+            .count(),
+        1
+    );
+    assert!(!operations.contains("inference_deployment_create"));
+    assert_eq!(
+        std::fs::read_dir(directory.path().join("model-catalogs"))?.count(),
+        1
+    );
+
+    let entries: Vec<Value> = serde_json::from_slice(&std::fs::read(&source)?)?;
+    std::fs::write(&source, serde_json::to_vec(&entries[1..])?)?;
+    let (status, refreshed) = request(&app, "POST", "/v1/pi/catalog/refresh", Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{refreshed}");
+    assert_eq!(refreshed["models"].as_array().unwrap().len(), 1);
+    assert!(refreshed["defaults"]["model_id"].is_null());
+    assert!(service.select(id).await.is_err());
+    std::fs::write(
+        &source,
+        serde_json::to_vec(&vec![entries[1].clone(), entries[1].clone()])?,
+    )?;
+    assert_eq!(
+        request(&app, "POST", "/v1/pi/catalog/refresh", Value::Null)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let (_, retained) = request(&app, "GET", "/v1/pi/catalog", Value::Null).await;
+    assert_eq!(retained["models"], refreshed["models"]);
+    service
+        .db
+        .bootstrap(&Registry::from_releases(vec![])?)
+        .await?;
+    let (_, removed) = request(&app, "GET", "/v1/pi/catalog", Value::Null).await;
+    assert_eq!(removed["models"], json!([]));
+    std::fs::write(&source, serde_json::to_vec(&entries)?)?;
+    service.db.bootstrap(&service.registry).await?;
+    assert_eq!(service.models().await?.len(), 2);
+    service.registry.shutdown().await;
     Ok(())
 }

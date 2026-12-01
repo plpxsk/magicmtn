@@ -167,7 +167,7 @@ fn decode(row: sqlx::postgres::PgRow) -> Result<Draft> {
     })
 }
 pub async fn defaults(pool: &PgPool) -> Result<DraftSpec> {
-    let rows=sqlx::query("SELECT id,model_configuration,capabilities FROM tenant_models WHERE status='enabled' AND task_type='chat' ORDER BY display_name,id").fetch_all(pool).await.map_err(db)?;
+    let rows=sqlx::query("SELECT id,model_configuration,capabilities FROM tenant_models WHERE status='enabled' AND catalog_available AND task_type='chat' ORDER BY display_name,id").fetch_all(pool).await.map_err(db)?;
     let model=rows.iter().find(|r| crate::model_runtime::compatible(&json!({"model_configuration":r.get::<Value,_>("model_configuration"),"capabilities":r.get::<Value,_>("capabilities")})).is_ok()).map(|r|r.get::<Uuid,_>("id"));
     let compute:Option<Uuid>=sqlx::query_scalar("SELECT id FROM tenant_compute WHERE status='enabled' AND retired_at IS NULL ORDER BY display_name,id LIMIT 1").fetch_optional(pool).await.map_err(db)?;
     Ok(DraftSpec {
@@ -306,7 +306,7 @@ pub async fn issues(pool: &PgPool, s: &DraftSpec) -> Result<Vec<String>> {
         None => issues.push("Choose an available model in Execution settings.".into()),
         Some(id) => {
             let row = sqlx::query(
-                "SELECT status,model_configuration,capabilities FROM tenant_models WHERE id=$1",
+                "SELECT CASE WHEN catalog_available THEN status ELSE 'disabled' END AS status,model_configuration,capabilities FROM tenant_models WHERE id=$1",
             )
             .bind(id)
             .fetch_optional(pool)
