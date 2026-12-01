@@ -47,6 +47,11 @@ class OpenCodeHarness:
 
         model = config["model"]
         protocol = model["api"] if config.get("native") else "openai-completions"
+        provider = (config.get("workspace_info") or {}).get("inference_provider")
+        label = {"gcp": "Vertex", "vertex": "Vertex", "vertex-ai": "Vertex", "aws": "AWS Bedrock", "fireworks": "Fireworks", "baseten": "Baseten", "anthropic": "Anthropic", "openai": "OpenAI", "ollama": "Ollama", "modal": "Modal"}.get(provider, provider)
+        name = model.get("name", model["id"])
+        if label:
+            name += f" ({label})"
         context = model.get("contextWindow", 32768)
         endpoint = config["origin"] + "/v1/harness/agent"
         if protocol == "anthropic-messages":
@@ -60,7 +65,7 @@ class OpenCodeHarness:
                     "activation": "enabled",
                     "settings": {"baseURL": endpoint, "apiKey": config["token"]},
                     "models": {model["id"]: {
-                        "name": model.get("name", model["id"]),
+                        "name": name,
                         "tool_call": True,
                         "reasoning": model.get("reasoning", False),
                         "limit": {"context": context, "output": min(context, model.get("maxTokens", 4096))},

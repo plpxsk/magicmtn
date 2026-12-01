@@ -39,6 +39,7 @@ function fixture(t, { mode = "tui", sandbox = true, rows = 40, initialText = "",
   editor.setText(initialText);
   tui.setFocus({ handleInput(data) { input.push(data); editor.handleInput(data); } });
   let subscriptions = 0;
+  let footerFactory;
   const ctx = { mode, cwd: "/workspace", sessionManager: { getBranch: () => entries }, ui: {
     theme,
     getEditorComponent() { return editorFactory; },
@@ -51,6 +52,7 @@ function fixture(t, { mode = "tui", sandbox = true, rows = 40, initialText = "",
       editor.onSubmit = onSubmit;
       editor.focused = true;
     },
+    setFooter(factory) { footerFactory = factory; },
     setStatus(key, value) { statuses.set(key, value); },
     setWidget(key, factory) {
       if (factory) widgets.set(key, factory(tui, theme));
@@ -77,7 +79,7 @@ function fixture(t, { mode = "tui", sandbox = true, rows = 40, initialText = "",
   const emit = (event) => handlers.get(event)?.({}, ctx);
   emit("session_start");
   t.after(() => emit("session_shutdown"));
-  return { tui, renders: () => renders, widgets, statuses, input, emit, editor: () => editor, editorFactory: () => editorFactory, subscriptions: () => subscriptions,
+  return { tui, renders: () => renders, widgets, statuses, footer: () => footerFactory, input, emit, editor: () => editor, editorFactory: () => editorFactory, subscriptions: () => subscriptions,
     send: (data) => tui.handleTerminalInput(data) };
 }
 
@@ -267,7 +269,8 @@ for (const role of ["user", "assistant"]) {
     const f = fixture(t, { entries: [{ type: "message", message: { role, content: "Existing conversation" } }] });
     assert.equal(f.widgets.size, 0);
     assert.equal(f.subscriptions(), 0);
-    assert.match(f.statuses.get("magicmtn"), /computer d215125b/);
+    assert.equal(f.statuses.get("magicmtn"), undefined);
+    assert.equal(typeof f.footer(), "function");
   });
 }
 
@@ -336,7 +339,8 @@ test("session restart replaces the listener and shutdown removes it", (t) => {
 for (const mode of ["rpc", "json", "print"]) {
   test(`${mode} mode keeps the footer without installing a welcome or input hook`, (t) => {
     const f = fixture(t, { mode });
-    assert.match(f.statuses.get("magicmtn"), /computer d215125b/);
+    assert.equal(f.statuses.get("magicmtn"), undefined);
+    assert.equal(typeof f.footer(), "function");
     assert.equal(f.widgets.size, 0);
     assert.equal(f.subscriptions(), 0);
   });

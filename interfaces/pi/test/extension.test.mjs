@@ -6,7 +6,7 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 import workspaceStatus from "../workspace.js";
 import { DefaultPicker } from "../picker.js";
-import { getKeybindings } from "@earendil-works/pi-tui";
+import { getKeybindings, visibleWidth } from "@earendil-works/pi-tui";
 
 const connection = { id: "7f0b4271-bf76-4de0-8e76-ddd1b0e5ee13", display_name: "Remote", provider: "exe", capabilities: { sandbox_operations: ["create", "exec_bounded", "terminate"] } };
 const model = { id: "5269bd6d-e31d-42e8-812f-989be2bb3e57", display_name: "Model", provider: "fireworks" };
@@ -65,6 +65,7 @@ console.log(JSON.stringify(result));`;
   const menus = [];
   const terminalEvents = [];
   const statuses = new Map();
+  let footer;
   let command;
   let provider;
   let available = false;
@@ -96,6 +97,8 @@ console.log(JSON.stringify(result));`;
   const { default: extension } = await import(pathToFileURL(index));
   extension(pi);
   const ctx = {
+    sessionManager: { getEntries: () => [], getLeafId: () => "leaf", getSessionId: () => "session", getCwd: () => "/workspace", getSessionName() {} },
+    getContextUsage: () => ({ percent: 4.7, contextWindow: 65536 }),
     mode: "tui", async waitForIdle() {},
     model: undefined,
     modelRegistry: {
@@ -107,6 +110,7 @@ console.log(JSON.stringify(result));`;
       async select(title, items) { menus.push({ title, items }); const next = choices.shift(); return typeof next === "number" ? items[next] : next; },
       notify(message, type) { notices.push({ message, type }); },
       setStatus(key, value) { statuses.set(key, value); },
+      setFooter(factory) { footer = factory; },
       async confirm() { return true; },
       async custom(factory) {
         let result;
@@ -123,7 +127,7 @@ console.log(JSON.stringify(result));`;
       },
     },
   };
-  return { ctx, command, choices, menus, notices, terminalEvents, statuses, calls, handlers, tools, activeTools: () => activeTools, setAccount: (account) => writeFileSync(accountPath, JSON.stringify(account)), provider: () => provider };
+  return { ctx, command, choices, menus, notices, terminalEvents, statuses, footer: () => footer, renderFooter: (width = 160) => footer({ requestRender() {} }, { fg: (_color, text) => text }, { onBranchChange: () => () => {}, getGitBranch: () => null, getExtensionStatuses: () => new Map() }).render(width), calls, handlers, tools, activeTools: () => activeTools, setAccount: (account) => writeFileSync(accountPath, JSON.stringify(account)), provider: () => provider };
 }
 
 test("signed-in menu shows the account name without authentication options", async (t) => {
@@ -354,7 +358,9 @@ test("inference-only registers a scoped provider without creating a VM", async (
   assert.equal(f.ctx.model.provider, "magicmtn");
   assert.equal(f.ctx.model.id, "fireworks/model:5269bd6d");
   assert.equal(f.ctx.model.contextWindow, 65536);
-  assert.match(f.statuses.get("magicmtn"), /local tools.*Model \(Fireworks\)/);
+  assert.equal(f.statuses.get("magicmtn"), undefined);
+  assert.match(f.renderFooter()[1], /MagicMtn · local tools · Model \(Fireworks\)$/);
+  assert.doesNotMatch(f.renderFooter().join("\n"), /5269bd6d|fireworks\/model/);
 });
 
 test("VM footer names its computer and follows inference model changes", (t) => {
@@ -366,14 +372,16 @@ test("VM footer names its computer and follows inference model changes", (t) => 
   process.env.MAGICMTN_WORKSPACE_INFO = JSON.stringify({ id: workspace.id, provider: "apple-container", inference_provider: "fireworks" });
   const handlers = new Map();
   workspaceStatus({ on(event, handler) { handlers.set(event, handler); } });
-  let status;
-  const ctx = { model: { id: model.id, name: "GLM 5.3 Flash", provider: "magicmtn" }, ui: { setStatus(_key, value) { status = value; } } };
+  let footer;
+  const ctx = { sessionManager: { getEntries: () => [], getLeafId: () => "leaf", getSessionId: () => "session", getCwd: () => "/workspace", getSessionName() {} }, getContextUsage: () => undefined, model: { id: model.id, name: "GLM 5.3 Flash", provider: "magicmtn" }, ui: { setStatus() {}, setFooter(factory) { footer = factory; } } };
+  const render = () => footer({ requestRender() {} }, { fg: (_color, text) => text }, { onBranchChange: () => () => {}, getGitBranch: () => null, getExtensionStatuses: () => new Map() }).render(160).join("\n");
   handlers.get("session_start")({}, ctx);
-  assert.equal(status, "MagicMtn · computer d215125b · GLM 5.3 Flash (MagicMtn)");
+  assert.match(render(), /MagicMtn · computer d215125b · GLM 5.3 Flash \(Fireworks\)/);
+  assert.doesNotMatch(render(), /apple-container/);
   ctx.model = { id: "another", name: "Direct model", provider: "anthropic" };
   handlers.get("model_select")({}, ctx);
-  assert.match(status, /Direct model \(anthropic\)/);
-  assert.doesNotMatch(status, /Fireworks/);
+  assert.match(render(), /Direct model \(Anthropic\)/);
+  assert.doesNotMatch(render(), /Fireworks|apple-container/);
 });
 
 test("termination uses the existing workspace lifecycle", async (t) => {
@@ -446,9 +454,9 @@ test("inference selection updates Pi's actual current model and keeps the full c
   assert.equal(f.ctx.model.id, "fireworks/second-model:second-m");
   assert.deepEqual(f.provider().getModels().map((entry) => entry.id), ["fireworks/model:5269bd6d", "fireworks/second-model:second-m"]);
   assert.deepEqual(f.calls(), [["pi", "account"], ["pi", "catalog"], ["pi", "inference", "--model", second.id]]);
-  assert.match(f.statuses.get("magicmtn"), /Second model/);
+  assert.match(f.renderFooter()[1], /Second model \(Fireworks\)$/);
   await f.handlers.get("model_select")({ model: { provider: "anthropic", id: "direct" } }, f.ctx);
-  assert.equal(f.statuses.get("magicmtn"), undefined);
+  assert.equal(f.footer(), undefined);
 });
 
 test("signed-out startup does not advertise managed models or request their catalog", async (t) => {
@@ -510,3 +518,17 @@ test("mode changes disable local tools only when the CLI selects Cloud again", a
   assert.ok(f.activeTools().includes("bash"));
   assert.ok(f.provider());
 });
+
+for (const [provider, label] of [["gcp", "Vertex"], ["fireworks", "Fireworks"]]) {
+  test(`inference footer displays ${label} and fits narrow terminals`, async (t) => {
+    const f = await fixture(t, { models: [{ ...model, display_name: "Gemini 4 Carbon", provider }] });
+    f.choices.push(0);
+    await f.command.handler("inference", f.ctx);
+    const line = f.renderFooter()[1];
+    assert.ok(line.endsWith(`MagicMtn · local tools · Gemini 4 Carbon (${label})`));
+    assert.ok(line.startsWith("4.7%/66k"));
+    for (const width of [1, 12, 40, 80, 160]) {
+      assert.ok(f.renderFooter(width).every((line) => visibleWidth(line) <= width));
+    }
+  });
+}

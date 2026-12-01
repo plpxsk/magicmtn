@@ -1,6 +1,10 @@
 import { Model, Plugin, Provider } from "@opencode/plugin";
 import { executable, magic } from "./magic.js";
 
+function inferenceProviderLabel(provider) {
+  return ({ gcp: "Vertex", vertex: "Vertex", "vertex-ai": "Vertex", aws: "AWS Bedrock", fireworks: "Fireworks", baseten: "Baseten", anthropic: "Anthropic", openai: "OpenAI", ollama: "Ollama", modal: "Modal" })[provider] || provider;
+}
+
 const providerID = Provider.ID.make("magicmtn");
 const refreshInterval = 60_000;
 
@@ -52,7 +56,7 @@ export default Plugin.define({
           const context = model.context_window || 32768;
           return {
             ...definition,
-            name: model.display_name,
+            name: `${model.display_name} (${inferenceProviderLabel(model.provider)})`,
             capabilities: { ...definition.capabilities, toolcall: true },
             limit: { context, output: Math.min(model.max_output_tokens || 4096, context) },
           };
