@@ -395,7 +395,7 @@ impl Service {
     async fn initialize(&self, id: Uuid) -> Result<()> {
         let model: Value = sqlx::query_scalar("SELECT m.model FROM local_models m JOIN local_pi_sessions s ON s.model_id=m.id WHERE s.id=?").bind(id.to_string()).fetch_one(&self.db.pool).await?;
         self.upload(id, SCRIPT, RUNTIME.as_bytes()).await?;
-        let config = json!({"session_id":id,"model":{"id":model["id"],"name":model["display_name"],"contextWindow":model["context_window"],"maxTokens":model["max_tokens"],"reasoning":false,"input":["text"],"compat":{"supportsStore":false,"supportsDeveloperRole":false,"maxTokensField":"max_tokens"},"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}}});
+        let config = json!({"session_id":id,"workspace_info":{"id":id,"inference_provider":model["provider"]},"workspace_extension":include_str!("../../interfaces/pi/workspace.js"),"model":{"id":model["id"],"name":model["display_name"],"contextWindow":model["context_window"],"maxTokens":model["max_tokens"],"reasoning":false,"input":["text"],"compat":{"supportsStore":false,"supportsDeveloperRole":false,"maxTokensField":"max_tokens"},"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}}});
         self.exec(
             id,
             vec![

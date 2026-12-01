@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { stripVTControlCharacters } from "node:util";
-import { providerLabel } from "./workspace.js";
+import { modelFooter, providerLabel } from "./workspace.js";
 import { BACK, pickDefault } from "./picker.js";
 import { createInferenceProvider, uniqueModels } from "./inference.js";
 import { registerLocalTools, localMenu } from "./local.js";
@@ -138,12 +138,18 @@ async function terminal(ctx, args) {
 export default function magicmtn(pi) {
   const inference = createInferenceProvider(magic);
   let mode;
+  let ownsFooter = false;
+  const resetFooter = (ctx) => {
+    if (ownsFooter) ctx.ui.setFooter(undefined);
+    ownsFooter = false;
+  };
   let localTools = [];
   const synchronizeMode = async (ctx, account) => {
     const next = account.mode === "local" ? "local" : "cloud";
     if (next === "local") {
       inference.clear();
       pi.unregisterProvider("magicmtn");
+      if (mode !== "local") resetFooter(ctx);
       if (mode !== "local") localTools = await registerLocalTools(pi, magic);
       ctx.ui.setStatus("magicmtn", "MagicMtn · Local");
     } else if (mode === "local") {
@@ -170,9 +176,13 @@ export default function magicmtn(pi) {
       return;
     }
     const managed = model?.provider === "magicmtn" && inference.model(model.id);
-    ctx.ui.setStatus("magicmtn", managed
-      ? `MagicMtn · local tools · ${managed.display_name} (${providerLabel(managed.provider)})`
-      : undefined);
+    if (managed) {
+      ownsFooter = true;
+      modelFooter(ctx, () => `MagicMtn · local tools · ${managed.display_name} (${providerLabel(managed.provider)})`, pi);
+    } else {
+      ctx.ui.setStatus("magicmtn", undefined);
+      resetFooter(ctx);
+    }
   };
   pi.on("session_start", async (_event, ctx) => {
     try {
@@ -186,10 +196,12 @@ export default function magicmtn(pi) {
       } else {
         inference.clear();
         pi.unregisterProvider("magicmtn");
+        updateStatus(undefined, ctx);
       }
     } catch {
       inference.clear();
       pi.unregisterProvider("magicmtn");
+      resetFooter(ctx);
       if (ctx.model?.provider === "magicmtn") ctx.ui.notify("Could not load MagicMtn models. Check magic login, then use /magic inference.", "warning");
     }
   });
@@ -272,8 +284,8 @@ export default function magicmtn(pi) {
             await ctx.modelRegistry.refresh({ allowNetwork: false, providers: ["magicmtn"] });
             const registered = ctx.modelRegistry.find("magicmtn", inference.idFor(model.id));
             if (!registered || !(await pi.setModel(registered))) throw new Error("Could not select the MagicMtn model");
-            ctx.ui.setStatus("magicmtn", `MagicMtn · local tools · ${model.display_name} (${providerLabel(model.provider)})`);
-            ctx.ui.notify("MagicMtn inference enabled with local tools. Model access renews automatically. Pricing is not yet reported in Pi.", "info");
+            updateStatus(registered, ctx);
+            ctx.ui.notify("MagicMtn inference enabled with local tools. Model access renews automatically.", "info");
             return;
           }
           let workspace;
