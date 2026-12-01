@@ -1,5 +1,5 @@
 //! Provider installation from the MagicMtn Registry or local packages.
-use anyhow::{Context, Result, ensure};
+use anyhow::{ensure, Context, Result};
 use magicmtn_provider_framework::host::{Package, Registry};
 use magicmtn_sdk::plugin::{
     CREDENTIAL_PROTOCOL_VERSION, DIAGNOSTIC_PROTOCOL_VERSION, LOCAL_DIAGNOSTIC_PROTOCOL_VERSION,
@@ -512,11 +512,9 @@ mod tests {
         assert!(registry.registry_release("example").is_ok());
         let path = release.join("provider");
         std::fs::write(&path, b"changed").unwrap();
-        assert!(
-            install_at(root, &bytes, Some((&provider, &artifact)))
-                .await
-                .is_err()
-        );
+        assert!(install_at(root, &bytes, Some((&provider, &artifact)))
+            .await
+            .is_err());
         assert_eq!(
             serde_json::from_slice::<serde_json::Value>(&std::fs::read(&receipt).unwrap()).unwrap()
                 ["registry"],

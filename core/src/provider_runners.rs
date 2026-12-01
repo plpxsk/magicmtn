@@ -4,16 +4,16 @@ use crate::{
     provider_connections::Binding,
     workspace::{self, State},
 };
-use anyhow::{Context, ensure};
+use anyhow::{ensure, Context};
 use axum::{
-    Json, Router,
     extract::Path,
     http::{HeaderMap, StatusCode},
     routing::{get, post},
+    Json, Router,
 };
 use magicmtn_sdk::plugin::{Operation, Outcome, Value as ProviderValue};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::{PgPool, Row};
 use std::time::Duration;

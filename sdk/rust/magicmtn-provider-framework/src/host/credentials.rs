@@ -1,5 +1,5 @@
 use super::{Client, Pin, ProcessEnvironment, Registry};
-use anyhow::{Context, Result, ensure};
+use anyhow::{ensure, Context, Result};
 use magicmtn_sdk::plugin::{CredentialValues, Value};
 use std::{
     collections::HashMap,
