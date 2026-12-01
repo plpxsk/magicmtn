@@ -40,7 +40,8 @@ for tool in curl openssl; do
 done
 printf '%s\n' "$public_key" > "$temporary/public.pem"
 printf 'Verifying MagicMtn release…\n'
-curl -fsSL "$base_url/latest.signed.json" -o "$temporary/envelope.json"
+curl -q -fsSL --connect-timeout 15 --max-time 30 --retry 2 \
+  "$base_url/latest.signed.json" -o "$temporary/envelope.json"
 # The publisher writes this canonical, single-line envelope. Both fields contain
 # only base64, so parsing does not require executing downloaded code or jq/Python.
 test "$(wc -l < "$temporary/envelope.json" | tr -d '[:space:]')" = 1
@@ -68,7 +69,12 @@ if ! { test "$issued" -le "$((now + 300))" && test "$expires" -gt "$now" && test
   printf 'Error: release metadata has expired or has invalid dates.\n' >&2; exit 1;
 fi
 printf 'Downloading authenticated MagicMtn CLI…\n'
-curl -fsSL "$base_url/releases/$release/magic-$platform" -o "$temporary/magic"
+if ! curl -q -fL --progress-bar --show-error --connect-timeout 15 --max-time 600 \
+  --speed-limit 1024 --speed-time 30 --retry 2 --retry-max-time 600 \
+  "$base_url/releases/$release/magic-$platform" -o "$temporary/magic"; then
+  printf 'Error: the CLI download failed; rerun the installer to retry.\n' >&2
+  exit 1
+fi
 actual=$(openssl dgst -sha256 "$temporary/magic" | awk '{print $NF}')
 if [ "$actual" != "$expected" ]; then
   printf 'Error: the CLI does not match its signed SHA-256; nothing was installed.\n' >&2; exit 1;
