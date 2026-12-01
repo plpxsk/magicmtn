@@ -93,6 +93,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn google_offers_carbon_without_changing_the_default() {
+        let offerings = model_offerings("google").unwrap();
+        assert_eq!(offerings.len(), 2);
+        assert_eq!(offerings[0], default_model("google").unwrap());
+        assert_eq!(offerings[1].display_name, "Gemini 4 Carbon");
+        assert_eq!(offerings[1].source_model_id, "google/gemini-4-carbon");
+        assert_eq!(offerings[1].model_configuration.parameters, json!({}));
+        assert_eq!(offerings[1].status, "enabled");
+    }
+
+    #[test]
     fn bedrock_models_use_us_profiles_without_sampling_overrides() {
         let models = model_offerings("aws").unwrap();
         assert_eq!(models.len(), 5);
