@@ -551,11 +551,12 @@ test("mode changes disable local tools only when the CLI selects Cloud again", a
   assert.ok(f.provider());
 });
 
-for (const [provider, label] of [["gcp", "Vertex"], ["fireworks", "Fireworks"]]) {
+for (const [provider, label] of [["gcp", "Vertex AI"], ["google", "Vertex AI"], ["fireworks", "Fireworks"]]) {
   test(`inference footer displays ${label} and fits narrow terminals`, async (t) => {
     const f = await fixture(t, { models: [{ ...model, display_name: "Gemini 4 Carbon", provider }] });
     f.choices.push(0);
     await f.command.handler("inference", f.ctx);
+    assert.ok(f.menus.at(-1).items[0].includes(`Gemini 4 Carbon (${label})`));
     const line = f.renderFooter()[1];
     assert.ok(line.endsWith(`MagicMtn · local tools · Gemini 4 Carbon (${label})`));
     assert.ok(line.startsWith("4.7%/66k"));

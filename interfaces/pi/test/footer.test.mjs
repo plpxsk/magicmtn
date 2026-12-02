@@ -6,7 +6,7 @@ import { modelFooter } from "../workspace.js";
 for (const percent of [0, 75, 95]) {
   test(`footer keeps Pi's dim model color and right alignment at ${percent}% context`, () => {
     let factory;
-    const label = "MagicMtn · local tools · Gemini 4 Carbon (Vertex)";
+    const label = "MagicMtn · local tools · Gemini 4 Carbon (Vertex AI)";
     const ctx = {
       model: { contextWindow: 65536 },
       getContextUsage: () => ({ percent, contextWindow: 65536 }),

@@ -76,7 +76,7 @@ const LOGOS = [
 const WELCOME = "Atop the MagicMtn sandbox, do your most ambitious work";
 
 export function providerLabel(provider) {
-  return ({ aws: "AWS Bedrock", gcp: "Vertex", vertex: "Vertex", "vertex-ai": "Vertex", anthropic: "Anthropic", openai: "OpenAI", ollama: "Ollama", modal: "Modal", fireworks: "Fireworks", baseten: "Baseten" })[provider] || provider;
+  return ({ aws: "AWS Bedrock", gcp: "Vertex AI", google: "Vertex AI", vertex: "Vertex AI", "vertex-ai": "Vertex AI", anthropic: "Anthropic", openai: "OpenAI", ollama: "Ollama", modal: "Modal", fireworks: "Fireworks", baseten: "Baseten" })[provider] || provider;
 }
 
 // Use Pi's public footer API so request IDs stay independent of display labels.

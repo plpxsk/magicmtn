@@ -94,7 +94,7 @@ async function selectModel(ctx, catalog, states) {
   if (!catalog.models.length && catalog.unavailable_models?.length) {
     throw new Error(catalog.unavailable_models.map((m) => `${m.display_name}: ${m.reason}`).join("\n"));
   }
-  return select(ctx, "Models", uniqueModels(catalog.models, catalog.defaults.model_id), (m) => `${m.display_name} (${m.provider})`, true, states);
+  return select(ctx, "Models", uniqueModels(catalog.models, catalog.defaults.model_id), (m) => `${m.display_name} (${providerLabel(m.provider)})`, true, states);
 }
 
 async function terminal(ctx, args) {
