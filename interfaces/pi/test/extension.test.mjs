@@ -89,6 +89,8 @@ console.log(JSON.stringify(result));`;
   };
   const index = join(directory, "index.js");
   let source = readFileSync(new URL("../index.js", import.meta.url), "utf8")
+    .replace("getAgentDir()", JSON.stringify(directory))
+    .replace('"@earendil-works/pi-coding-agent"', JSON.stringify(import.meta.resolve("@earendil-works/pi-coding-agent")))
     .replace("const magicExecutable = null;", `const magicExecutable = ${JSON.stringify(join(directory, "magic"))};`);
   for (const name of ["workspace.js", "picker.js", "inference.js", "local.js"]) {
     source = source.replace(`"./${name}"`, JSON.stringify(new URL(`../${name}`, import.meta.url).href));
@@ -127,7 +129,7 @@ console.log(JSON.stringify(result));`;
       },
     },
   };
-  return { ctx, command, choices, menus, notices, terminalEvents, statuses, footer: () => footer, renderFooter: (width = 160) => footer({ requestRender() {} }, { fg: (_color, text) => text }, { onBranchChange: () => () => {}, getGitBranch: () => null, getExtensionStatuses: () => new Map() }).render(width), calls, handlers, tools, activeTools: () => activeTools, setAccount: (account) => writeFileSync(accountPath, JSON.stringify(account)), provider: () => provider };
+  return { directory, ctx, command, choices, menus, notices, terminalEvents, statuses, footer: () => footer, renderFooter: (width = 160) => footer({ requestRender() {} }, { fg: (_color, text) => text }, { onBranchChange: () => () => {}, getGitBranch: () => null, getExtensionStatuses: () => new Map() }).render(width), calls, handlers, tools, activeTools: () => activeTools, setAccount: (account) => writeFileSync(accountPath, JSON.stringify(account)), provider: () => provider };
 }
 
 test("signed-in menu shows the account name without authentication options", async (t) => {
@@ -458,6 +460,36 @@ test("inference selection updates Pi's actual current model and keeps the full c
   await f.handlers.get("model_select")({ model: { provider: "anthropic", id: "direct" } }, f.ctx);
   assert.equal(f.footer(), undefined);
 });
+
+test("inference choice survives a restart without acquiring a grant or creating a workspace", async (t) => {
+  const f = await fixture(t);
+  f.choices.push(0);
+  await f.command.handler("inference", f.ctx);
+  const preference = join(f.directory, "magicmtn-inference.json");
+  assert.deepEqual(JSON.parse(readFileSync(preference, "utf8")), { model_id: model.id });
+  const restarted = await fixture(t);
+  writeFileSync(join(restarted.directory, "magicmtn-inference.json"), readFileSync(preference));
+  restarted.ctx.model = { provider: "anthropic", id: "startup-fallback" };
+  await restarted.handlers.get("session_start")({}, restarted.ctx);
+  assert.equal(restarted.ctx.model.id, "fireworks/model:5269bd6d");
+  assert.match(restarted.renderFooter()[1], /Model \(Fireworks\)$/);
+  assert.deepEqual(restarted.calls(), [["pi", "account"], ["pi", "catalog"]]);
+  await restarted.handlers.get("model_select")({ model: { provider: "anthropic", id: "direct" } }, restarted.ctx);
+  assert.throws(() => readFileSync(join(restarted.directory, "magicmtn-inference.json")), { code: "ENOENT" });
+});
+
+for (const saved of ["missing-model", null, "malformed"]) {
+  test(`startup tolerates an unavailable or invalid inference preference: ${saved}`, async (t) => {
+    const f = await fixture(t);
+    writeFileSync(join(f.directory, "magicmtn-inference.json"), saved === "malformed" ? "{" : JSON.stringify({ model_id: saved }));
+    const native = { provider: "anthropic", id: "direct" };
+    f.ctx.model = native;
+    await f.handlers.get("session_start")({}, f.ctx);
+    assert.equal(f.ctx.model, native);
+    assert.ok(f.provider());
+    assert.equal(f.notices.length, 0);
+  });
+}
 
 test("signed-out startup does not advertise managed models or request their catalog", async (t) => {
   const f = await fixture(t, { signedIn: false });

@@ -1,5 +1,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import { stripVTControlCharacters } from "node:util";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { modelFooter, providerLabel } from "./workspace.js";
 import { BACK, pickDefault } from "./picker.js";
 import { createInferenceProvider, uniqueModels } from "./inference.js";
@@ -137,6 +140,15 @@ async function terminal(ctx, args) {
 
 export default function magicmtn(pi) {
   const inference = createInferenceProvider(magic);
+  const preferenceDirectory = getAgentDir();
+  const preferencePath = join(preferenceDirectory, "magicmtn-inference.json");
+  const savedModel = () => {
+    try { return JSON.parse(readFileSync(preferencePath, "utf8"))?.model_id; }
+    catch (error) {
+      if (error.code === "ENOENT" || error instanceof SyntaxError) return undefined;
+      throw error;
+    }
+  };
   let mode;
   let ownsFooter = false;
   const resetFooter = (ctx) => {
@@ -192,6 +204,9 @@ export default function magicmtn(pi) {
       }
       if (account.signed_in) {
         await refreshModels(ctx, await magic(["pi", "catalog"]));
+        const id = inference.idFor(savedModel());
+        const restored = id && ctx.modelRegistry.find("magicmtn", id);
+        if (restored && !(await pi.setModel(restored))) throw new Error("Could not restore the MagicMtn model");
         updateStatus(ctx.model, ctx);
       } else {
         inference.clear();
@@ -214,7 +229,24 @@ export default function magicmtn(pi) {
       updateStatus(ctx.model, ctx);
     }
   });
-  pi.on("model_select", (event, ctx) => updateStatus(event.model || ctx.model, ctx));
+  pi.on("model_select", (event, ctx) => {
+    const model = event.model || ctx.model;
+    updateStatus(model, ctx);
+    if (mode !== "cloud") return;
+    const managed = model?.provider === "magicmtn" && inference.model(model.id);
+    try {
+      if (managed) {
+        mkdirSync(preferenceDirectory, { recursive: true });
+        const temporary = `${preferencePath}.${process.pid}.tmp`;
+        writeFileSync(temporary, JSON.stringify({ model_id: managed.id }) + "\n", { mode: 0o600 });
+        renameSync(temporary, preferencePath);
+      } else if (model?.provider !== "magicmtn") {
+        rmSync(preferencePath, { force: true });
+      }
+    } catch {
+      ctx.ui.notify("Could not save your inference preference. Check permissions in your Pi configuration directory.", "warning");
+    }
+  });
   pi.registerCommand("magic", {
     description: "Open a MagicMtn pi workspace, or configure MagicMtn inference",
     handler: async (args, ctx) => {

@@ -52,26 +52,30 @@ console.log(JSON.stringify(value));`, { mode: 0o755 });
   writeFileSync(join(extensionDirectory, "package.json"), '{"type":"module"}');
   const extension = join(extensionDirectory, "index.js");
   writeFileSync(extension, readFileSync(extension, "utf8").replace("const magicExecutable = null;", `const magicExecutable = ${JSON.stringify(join(directory, "magic"))};`));
-  const child = spawn(process.env.MAGICMTN_TEST_PI, ["--mode", "rpc", "--no-session", "--offline", "--no-context-files", "--no-extensions", "-e", extension],
+  const start = () => spawn(process.env.MAGICMTN_TEST_PI, ["--mode", "rpc", "--no-session", "--offline", "--no-context-files", "--no-extensions", "-e", extension],
     { cwd: directory, env: { ...process.env, HOME: directory, PI_CODING_AGENT_DIR: join(directory, "agent"), PATH: `${directory}:${process.env.PATH}` }, stdio: ["pipe", "pipe", "pipe"] });
+  let child = start();
   t.after(() => { child.kill(); server.closeAllConnections(); server.close(); rmSync(directory, { recursive: true, force: true }); });
   let stderr = "";
   let buffer = "";
   let seq = 0;
   const pending = new Map();
   const events = new Map();
-  child.stderr.on("data", (chunk) => { stderr += chunk; });
-  child.stdout.on("data", (chunk) => {
-    buffer += chunk;
-    let end;
-    while ((end = buffer.indexOf("\n")) !== -1) {
-      const line = buffer.slice(0, end); buffer = buffer.slice(end + 1);
-      let value;
-      try { value = JSON.parse(line); } catch { continue; }
-      if (value.type === "response" && pending.has(value.id)) { pending.get(value.id)(value); pending.delete(value.id); }
-      if (events.has(value.type)) { events.get(value.type)(value); events.delete(value.type); }
-    }
-  });
+  const listen = () => {
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.stdout.on("data", (chunk) => {
+      buffer += chunk;
+      let end;
+      while ((end = buffer.indexOf("\n")) !== -1) {
+        const line = buffer.slice(0, end); buffer = buffer.slice(end + 1);
+        let value;
+        try { value = JSON.parse(line); } catch { continue; }
+        if (value.type === "response" && pending.has(value.id)) { pending.get(value.id)(value); pending.delete(value.id); }
+        if (events.has(value.type)) { events.get(value.type)(value); events.delete(value.type); }
+      }
+    });
+  };
+  listen();
   const deadline = (promise) => new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`Pi RPC timeout: ${stderr}`)), 15000);
     promise.then((value) => { clearTimeout(timer); resolve(value); }, (error) => { clearTimeout(timer); reject(error); });
@@ -99,9 +103,18 @@ console.log(JSON.stringify(value));`, { mode: 0o755 });
     await settled;
     assert.deepEqual(sent.at(-1), { model: models[index].id, authorization: `Bearer scoped-${models[index].id}` });
   }
-  assert.equal(sent.length, 2);
   const messages = (await ask("get_messages")).messages;
   assert.ok(messages.some((message) => message.role === "assistant" && message.content?.some((part) => part.text === "Mock MagicMtn response")));
+  const previous = child;
+  await new Promise((done) => { previous.once("exit", done); previous.kill(); });
+  buffer = "";
+  child = start();
+  listen();
+  const restored = await ask("get_state");
+  assert.equal(restored.model.provider, "magicmtn");
+  assert.equal(restored.model.id, available[1].id);
+  assert.deepEqual(JSON.parse(readFileSync(join(directory, "agent", "magicmtn-inference.json"), "utf8")), { model_id: models[1].id });
+  assert.equal(sent.length, 2);
   const calls = readFileSync(log, "utf8").trim().split("\n").map(JSON.parse);
   assert.equal(calls.filter((args) => args[1] === "inference").length, 2);
   assert.ok(!calls.some((args) => ["create", "attach", "connect"].includes(args[1])));
