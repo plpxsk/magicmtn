@@ -257,7 +257,7 @@ def main():
     if command == "serve":
         serve(directory, json.loads((directory / "config.json").read_text()))
     elif command == "start":
-        atomic_json(directory / "config.json", json.loads(base64.b64decode(sys.argv[3])))
+        atomic_json(directory / "config.json", json.loads(base64.b64decode("".join(sys.argv[3:]))))
         with database(directory) as db:
             put(db, "desired", "running")
             if get(db, "status") == "running":

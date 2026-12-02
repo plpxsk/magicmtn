@@ -249,9 +249,10 @@ for line in sys.stdin:
     elif name=='sandbox_exec_bounded':
         assert len(op['args'])<=32 and all(len(a.encode())<=2048 for a in op['args'])
         args=[a.replace('/computer',guest) for a in op['args']]
-        if len(args)==4 and args[1]=='start':
-            config=json.loads(base64.b64decode(args[3])); config['workspace']=guest
-            args[3]=base64.b64encode(json.dumps(config).encode()).decode()
+        if len(args)>=4 and args[1]=='start':
+            config=json.loads(base64.b64decode(''.join(args[3:]))); config['workspace']=guest
+            encoded=base64.b64encode(json.dumps(config).encode()).decode()
+            args[3:]=[encoded[i:i+1600] for i in range(0,len(encoded),1600)]
         env=dict(os.environ,HOME=guest+'/home',PATH=guest+'/bin:'+os.environ['PATH'],PYTHONPATH={runtime})
         proc=subprocess.run([op['command']]+args,capture_output=True,text=True,env=env,timeout=10)
         if proc.returncode: print(proc.stderr,file=sys.stderr)

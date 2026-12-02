@@ -396,16 +396,15 @@ impl Service {
         let model: Value = sqlx::query_scalar("SELECT m.model FROM local_models m JOIN local_pi_sessions s ON s.model_id=m.id WHERE s.id=?").bind(id.to_string()).fetch_one(&self.db.pool).await?;
         self.upload(id, SCRIPT, RUNTIME.as_bytes()).await?;
         let config = json!({"session_id":id,"workspace_info":{"id":id,"inference_provider":model["provider"]},"workspace_extension":include_str!("../../interfaces/pi/workspace.js"),"model":{"id":model["id"],"name":model["display_name"],"contextWindow":model["context_window"],"maxTokens":model["max_tokens"],"reasoning":false,"input":["text"],"compat":{"supportsStore":false,"supportsDeveloperRole":false,"maxTokensField":"max_tokens"},"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0}}});
-        self.exec(
-            id,
-            vec![
-                SCRIPT.into(),
-                "start".into(),
-                id.to_string(),
-                B64.encode(serde_json::to_vec(&config)?),
-            ],
-        )
-        .await?;
+        // Keep the embedded extension within each provider argument's bound.
+        // Full chunks are divisible by three so their base64 encodings join.
+        let mut args = vec![SCRIPT.into(), "start".into(), id.to_string()];
+        args.extend(
+            serde_json::to_vec(&config)?
+                .chunks(1200)
+                .map(|chunk| B64.encode(chunk)),
+        );
+        self.exec(id, args).await?;
         sqlx::query("UPDATE local_pi_sessions SET initialized=1 WHERE id=?")
             .bind(id.to_string())
             .execute(&self.db.pool)
