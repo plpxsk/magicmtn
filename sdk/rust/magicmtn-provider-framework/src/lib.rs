@@ -13,7 +13,8 @@ use std::{
     io::{BufRead, Read, Write},
     path::Path,
 };
-pub const MAX_MESSAGE_BYTES: u64 = 1024 * 1024;
+// Long-context inference includes messages, tool schemas, and escaped JSON text.
+pub const MAX_MESSAGE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Serve web search requests from a persistent provider process.
 pub async fn run_search(
@@ -517,6 +518,34 @@ pub async fn run_inference_with_deployments(
 mod diagnostic_tests {
     use super::*;
     use magicmtn_sdk::plugin::{ProviderDiagnostics, ProviderFailure};
+    #[test]
+    fn long_context_frames_preserve_escaped_text() {
+        let content = "hello 雪\n".repeat(600_000);
+        let response = Response {
+            id: 1,
+            provider: "fixture".into(),
+            protocol_version: 5,
+            outcome: Outcome::Ok(Value::Inference(
+                magicmtn_sdk::inference::InferenceResponse {
+                    model: "fixture".into(),
+                    output: serde_json::json!({"text": content}),
+                },
+            )),
+        };
+        let mut bytes = Vec::new();
+        write_response(&mut bytes, &response).unwrap();
+        assert!(bytes.len() > 4 * 1024 * 1024);
+        let frame = read_frame(&mut std::io::Cursor::new(bytes))
+            .unwrap()
+            .unwrap();
+        let decoded: Response = serde_json::from_slice(&frame).unwrap();
+        let Outcome::Ok(Value::Inference(result)) = decoded.outcome else {
+            panic!("expected inference response");
+        };
+        assert_eq!(result.output["text"], content);
+        assert!(read_frame(&mut std::io::Cursor::new(b"unterminated")).is_err());
+    }
+
     #[test]
     fn diagnostics_are_versioned_and_invalid_payloads_fail_closed() {
         let mut failure = ProviderFailure {
