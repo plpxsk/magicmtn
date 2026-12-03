@@ -1,5 +1,6 @@
 //! Shared persistent JSON RPC runner for independently packaged providers.
 use anyhow::{anyhow, bail, Context, Result};
+pub use magicmtn_sdk::plugin::rpc::DEFAULT_MAX_MESSAGE_BYTES as MAX_MESSAGE_BYTES;
 use magicmtn_sdk::plugin::{
     is_credential_protocol, is_diagnostic_protocol, Capabilities, CredentialSpec, CredentialValues,
     ErrorCode, Operation, Outcome, ProviderError, ProviderFailure, ProviderManifest,
@@ -10,11 +11,9 @@ use magicmtn_sdk::{
     BoxFuture, InferenceBackend, InferenceDeploymentBackend, SandboxBackend, SearchEngineBackend,
 };
 use std::{
-    io::{BufRead, Read, Write},
+    io::{BufRead, Write},
     path::Path,
 };
-// Long-context inference includes messages, tool schemas, and escaped JSON text.
-pub const MAX_MESSAGE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Serve web search requests from a persistent provider process.
 pub async fn run_search(
@@ -206,31 +205,11 @@ fn ensure_startup(startup: &ProviderStartupInput, provider: &str) -> Result<()> 
 }
 
 fn read_frame(input: &mut impl BufRead) -> Result<Option<zeroize::Zeroizing<Vec<u8>>>> {
-    let mut bytes = zeroize::Zeroizing::new(Vec::new());
-    if input
-        .take(MAX_MESSAGE_BYTES + 1)
-        .read_until(b'\n', &mut bytes)?
-        == 0
-    {
-        return Ok(None);
-    }
-    anyhow::ensure!(
-        bytes.len() as u64 <= MAX_MESSAGE_BYTES && bytes.ends_with(b"\n"),
-        "invalid or oversized RPC frame"
-    );
-    Ok(Some(bytes))
+    magicmtn_sdk::plugin::rpc::MessageLimit::from_env()?.read_frame(input)
 }
 
 fn write_response(output: &mut impl Write, response: &Response) -> Result<()> {
-    let bytes = serde_json::to_vec(response)?;
-    anyhow::ensure!(
-        (bytes.len() as u64) < MAX_MESSAGE_BYTES,
-        "provider result exceeds message limit"
-    );
-    output.write_all(&bytes)?;
-    output.write_all(b"\n")?;
-    output.flush()?;
-    Ok(())
+    magicmtn_sdk::plugin::rpc::MessageLimit::from_env()?.write_frame(output, response)
 }
 
 async fn serve_io<'a>(
