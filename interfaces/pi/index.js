@@ -317,7 +317,6 @@ export default function magicmtn(pi) {
             const registered = ctx.modelRegistry.find("magicmtn", inference.idFor(model.id));
             if (!registered || !(await pi.setModel(registered))) throw new Error("Could not select the MagicMtn model");
             updateStatus(registered, ctx);
-            ctx.ui.notify("MagicMtn inference enabled with local tools. Model access renews automatically.", "info");
             return;
           }
           let workspace;
