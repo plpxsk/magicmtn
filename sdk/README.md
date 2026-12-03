@@ -26,3 +26,16 @@ Set `package.metadata.magicmtn.protocol-version` to `4` for credentialed provide
 Implement `InferenceBackend::list_models` and advertise `Capabilities::inference_model_discovery` to provide a configured backend's selectable chat models. Return `plugin::DiscoveredModel` values with model identity, display name, context/output limits, and `deployment_required`. Hosts invoke `Operation::InferenceModelsList` after connection or provider changes and cache its `Value::InferenceModels` result. Provider package inspection continues to work without contacting the backend.
 
 The framework's inference runners dispatch this operation automatically. Custom credentialed dispatchers route it to the backend's `list_models` method. Providers using package-owned model choices can continue supplying `Capabilities::inference_models`; these choices remain separate from runtime discovery.
+
+## Configure provider RPC message limits
+
+Set `MAGICMTN_RPC_MAX_MESSAGE_BYTES` on the SDK host to choose a global serialized-frame bound. Set `MAGICMTN_RPC_PROVIDER_LIMITS` to a JSON object of provider names and byte limits for individual overrides:
+
+```sh
+export MAGICMTN_RPC_MAX_MESSAGE_BYTES=67108864
+export MAGICMTN_RPC_PROVIDER_LIMITS='{"google":33554432,"aws":16777216}'
+```
+
+The shared default is 64 MiB. Each provider override replaces the global bound. Limits must be positive integer byte counts; invalid configuration prevents the host from starting. Restart the host after changing the policy.
+
+The host enforces its selected bound and passes that same bound to each provider, including when it clears the child environment. Provider configuration cannot override this host policy. Custom RPC dispatchers use `plugin::rpc::MessageLimit` for frame reads and writes. These limits cover serialized frames including their newline; model context windows remain separate token limits.

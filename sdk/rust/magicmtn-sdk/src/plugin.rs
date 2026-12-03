@@ -1,5 +1,7 @@
 //! Protocol v1: newline-delimited JSON RPC over a persistent process. Stdout is reserved
 //! for the response; stderr is diagnostic and must never contain secrets.
+pub mod rpc;
+
 use crate::{
     ExecResult, InferenceDeployment, InferenceDeploymentRef, InferenceDeploymentSpec,
     InferenceRequest, InferenceResponse, ProviderSandbox, ScpDirection, SearchRequest,

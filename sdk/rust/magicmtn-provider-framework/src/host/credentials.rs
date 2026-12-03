@@ -191,6 +191,7 @@ impl Registry {
         let configured = self.configured_environment(pin, Some(environment))?;
         let (mut connection, _scratch) = Client::spawn(
             &executable,
+            &pin.name,
             installed.package.protocol_version,
             Some(configured.as_ref().unwrap_or(environment)),
         )?;

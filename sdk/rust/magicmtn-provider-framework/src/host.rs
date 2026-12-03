@@ -1,6 +1,8 @@
 //! Private, versioned installations and a reusable host for SDK RPC providers.
-use super::MAX_MESSAGE_BYTES;
 use anyhow::{bail, ensure, Context, Result};
+use magicmtn_sdk::plugin::rpc::{
+    MessageLimit, MessageLimits, MAX_MESSAGE_BYTES_ENV, PROVIDER_LIMITS_ENV,
+};
 use magicmtn_sdk::plugin::{
     is_credential_protocol, is_diagnostic_protocol, CredentialValues, ErrorCode, Operation,
     Outcome, ProviderError, ProviderManifest, ProviderStartup, Request, Response, Value,
@@ -171,6 +173,7 @@ struct Connection {
     output: BufReader<ChildStdout>,
     next: u64,
     protocol_version: u32,
+    message_limit: MessageLimit,
 }
 impl Connection {
     async fn exchange(&mut self, name: &str, mut operation: Operation) -> Result<Value> {
@@ -212,7 +215,7 @@ impl Connection {
     async fn exchange_frame(&mut self, name: &str, id: u64, bytes: Vec<u8>) -> Result<Value> {
         let mut bytes = zeroize::Zeroizing::new(bytes);
         ensure!(
-            (bytes.len() as u64) < MAX_MESSAGE_BYTES,
+            (bytes.len() as u64) < self.message_limit.bytes(),
             "RPC request exceeds message limit"
         );
         bytes.push(b'\n');
@@ -220,11 +223,11 @@ impl Connection {
         self.input.flush().await?;
         let mut response = Vec::new();
         (&mut self.output)
-            .take(MAX_MESSAGE_BYTES + 1)
+            .take(self.message_limit.bytes() + 1)
             .read_until(b'\n', &mut response)
             .await?;
         ensure!(
-            response.len() as u64 <= MAX_MESSAGE_BYTES && response.ends_with(b"\n"),
+            response.len() as u64 <= self.message_limit.bytes() && response.ends_with(b"\n"),
             "provider closed or exceeded RPC frame limit"
         );
         let response: Response =
@@ -285,7 +288,7 @@ impl Client {
         environment: Option<&ProcessEnvironment>,
         credential: Option<&CredentialValues>,
     ) -> Result<Self> {
-        let (mut connection, scratch) = Self::spawn(path, protocol_version, environment)?;
+        let (mut connection, scratch) = Self::spawn(path, name, protocol_version, environment)?;
         let value = tokio::time::timeout(
             Duration::from_secs(10),
             connection.startup(name, credential, false),
@@ -306,8 +309,23 @@ impl Client {
 
     fn spawn(
         path: &Path,
+        name: &str,
         protocol_version: u32,
         environment: Option<&ProcessEnvironment>,
+    ) -> Result<(Connection, Option<tempfile::TempDir>)> {
+        Self::spawn_with_limit(
+            path,
+            protocol_version,
+            environment,
+            MessageLimits::from_env()?.for_provider(name),
+        )
+    }
+
+    fn spawn_with_limit(
+        path: &Path,
+        protocol_version: u32,
+        environment: Option<&ProcessEnvironment>,
+        message_limit: MessageLimit,
     ) -> Result<(Connection, Option<tempfile::TempDir>)> {
         // Retained private installations predate the public v1 numbering.
         ensure!(
@@ -336,6 +354,9 @@ impl Client {
         } else {
             None
         };
+        command
+            .env(MAX_MESSAGE_BYTES_ENV, message_limit.bytes().to_string())
+            .env_remove(PROVIDER_LIMITS_ENV);
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -353,6 +374,7 @@ impl Client {
             child,
             next: 1,
             protocol_version,
+            message_limit,
         };
         Ok((connection, scratch))
     }
@@ -450,6 +472,7 @@ impl Registry {
     }
 
     pub fn new(root: PathBuf) -> Result<Self> {
+        MessageLimits::from_env()?;
         std::fs::create_dir_all(&root)?;
         #[cfg(unix)]
         {
@@ -470,6 +493,7 @@ impl Registry {
         Self::from_releases(releases)
     }
     pub fn from_releases(releases: Vec<Release>) -> Result<Self> {
+        MessageLimits::from_env()?;
         let mut identities = std::collections::HashSet::new();
         let mut active = std::collections::HashSet::new();
         for release in &releases {
@@ -1059,6 +1083,51 @@ impl Registry {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn configured_limits_reach_sanitized_children_and_bound_host_responses() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("provider");
+        let capture = directory.path().join("limit");
+        let reply = serde_json::to_string(&Response {
+            id: 1,
+            protocol_version: 1,
+            provider: "fixture".into(),
+            outcome: Outcome::Ok(Value::Text("x".repeat(300))),
+        })
+        .unwrap();
+        std::fs::write(&path, format!("#!/bin/sh\nprintf '%s' \"$MAGICMTN_RPC_MAX_MESSAGE_BYTES\" > \"$CAPTURE\"\nIFS= read -r frame\nprintf '%s\\n' '{reply}'\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let environment = ProcessEnvironment {
+            values: [
+                ("CAPTURE".into(), capture.to_string_lossy().into_owned()),
+                (MAX_MESSAGE_BYTES_ENV.into(), "1".into()),
+            ]
+            .into(),
+        };
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(async {
+                for bytes in [128, 1024] {
+                    let (mut connection, _scratch) = Client::spawn_with_limit(
+                        &path,
+                        1,
+                        Some(&environment),
+                        MessageLimit::new(bytes).unwrap(),
+                    )
+                    .unwrap();
+                    let result = connection.exchange("fixture", Operation::Describe).await;
+                    assert_eq!(result.is_ok(), bytes == 1024);
+                    assert_eq!(
+                        std::fs::read_to_string(&capture).unwrap(),
+                        bytes.to_string()
+                    );
+                    let _ = connection.child.kill().await;
+                }
+            });
+    }
 
     #[test]
     fn nitro_startup_errors_are_allowlisted_without_forwarding_arbitrary_details() {
