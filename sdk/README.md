@@ -29,13 +29,21 @@ The framework's inference runners dispatch this operation automatically. Custom 
 
 ## Configure provider RPC message limits
 
-Set `MAGICMTN_RPC_MAX_MESSAGE_BYTES` on the SDK host to choose a global serialized-frame bound. Set `MAGICMTN_RPC_PROVIDER_LIMITS` to a JSON object of provider names and byte limits for individual overrides:
+Set message limits in `magicmtn.toml` before starting the server:
 
-```sh
-export MAGICMTN_RPC_MAX_MESSAGE_BYTES=67108864
-export MAGICMTN_RPC_PROVIDER_LIMITS='{"google":33554432,"aws":16777216}'
+```toml
+[defaults.transport]
+max_message_bytes = 67_108_864
+
+[provider.google.transport]
+max_message_bytes = 134_217_728
+
+[provider.aws.transport]
+max_message_bytes = 134_217_728
 ```
 
-The shared default is 64 MiB. Each provider override replaces the global bound. Limits must be positive integer byte counts; invalid configuration prevents the host from starting. Restart the host after changing the policy.
+Run `magic server start` in the directory containing the file, or select it with `magic server start --config /path/to/magicmtn.toml`. An absent default file uses the shared 64 MiB budget. An explicit path must exist. Each provider override replaces the global bound; other providers inherit it. Restart the server to apply changes.
 
-The host enforces its selected bound and passes that same bound to each provider, including when it clears the child environment. Provider configuration cannot override this host policy. Custom RPC dispatchers use `plugin::rpc::MessageLimit` for frame reads and writes. These limits cover serialized frames including their newline; model context windows remain separate token limits.
+Limits are positive integer byte counts for serialized messages, including the RPC frame newline. Invalid values, unknown fields, and unsupported settings prevent startup. Model context windows remain separate token limits.
+
+SDK hosts load `host::configuration::Configuration` once, then pass its `message_limits()` result to `Registry::with_message_limits` before using the registry. The registry enforces the selected limit for each provider and supplies it to the child process, including when the child environment is cleared. Custom RPC dispatchers use `plugin::rpc::MessageLimit` for frame reads and writes.

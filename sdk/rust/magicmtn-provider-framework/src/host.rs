@@ -1,8 +1,8 @@
 //! Private, versioned installations and a reusable host for SDK RPC providers.
+pub mod configuration;
+
 use anyhow::{bail, ensure, Context, Result};
-use magicmtn_sdk::plugin::rpc::{
-    MessageLimit, MessageLimits, MAX_MESSAGE_BYTES_ENV, PROVIDER_LIMITS_ENV,
-};
+use magicmtn_sdk::plugin::rpc::{MessageLimit, MessageLimits, MAX_MESSAGE_BYTES_ENV};
 use magicmtn_sdk::plugin::{
     is_credential_protocol, is_diagnostic_protocol, CredentialValues, ErrorCode, Operation,
     Outcome, ProviderError, ProviderManifest, ProviderStartup, Request, Response, Value,
@@ -270,15 +270,31 @@ impl Client {
         Self::start_installed(path, name, PROTOCOL_VERSION).await
     }
     async fn start_installed(path: &Path, name: &str, protocol_version: u32) -> Result<Self> {
-        Self::start_configured(path, name, protocol_version, None).await
+        Self::start_configured(
+            path,
+            name,
+            protocol_version,
+            None,
+            MessageLimits::default().for_provider(name),
+        )
+        .await
     }
     async fn start_configured(
         path: &Path,
         name: &str,
         protocol_version: u32,
         environment: Option<&ProcessEnvironment>,
+        message_limit: MessageLimit,
     ) -> Result<Self> {
-        Self::start_with_credential(path, name, protocol_version, environment, None).await
+        Self::start_with_credential(
+            path,
+            name,
+            protocol_version,
+            environment,
+            None,
+            message_limit,
+        )
+        .await
     }
 
     async fn start_with_credential(
@@ -287,8 +303,10 @@ impl Client {
         protocol_version: u32,
         environment: Option<&ProcessEnvironment>,
         credential: Option<&CredentialValues>,
+        message_limit: MessageLimit,
     ) -> Result<Self> {
-        let (mut connection, scratch) = Self::spawn(path, name, protocol_version, environment)?;
+        let (mut connection, scratch) =
+            Self::spawn(path, protocol_version, environment, message_limit)?;
         let value = tokio::time::timeout(
             Duration::from_secs(10),
             connection.startup(name, credential, false),
@@ -309,16 +327,11 @@ impl Client {
 
     fn spawn(
         path: &Path,
-        name: &str,
         protocol_version: u32,
         environment: Option<&ProcessEnvironment>,
+        message_limit: MessageLimit,
     ) -> Result<(Connection, Option<tempfile::TempDir>)> {
-        Self::spawn_with_limit(
-            path,
-            protocol_version,
-            environment,
-            MessageLimits::from_env()?.for_provider(name),
-        )
+        Self::spawn_with_limit(path, protocol_version, environment, message_limit)
     }
 
     fn spawn_with_limit(
@@ -354,9 +367,7 @@ impl Client {
         } else {
             None
         };
-        command
-            .env(MAX_MESSAGE_BYTES_ENV, message_limit.bytes().to_string())
-            .env_remove(PROVIDER_LIMITS_ENV);
+        command.env(MAX_MESSAGE_BYTES_ENV, message_limit.bytes().to_string());
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -448,6 +459,7 @@ type Clients = HashMap<(String, String, String, String), Arc<Client>>;
 #[derive(Clone)]
 pub struct Registry {
     root: PathBuf,
+    message_limits: Arc<MessageLimits>,
     model_catalog_directory: Option<PathBuf>,
     catalog: Option<Arc<Vec<Release>>>,
     pub gate: Arc<Mutex<()>>,
@@ -455,6 +467,18 @@ pub struct Registry {
     credentials: Arc<credentials::Credentials>,
 }
 impl Registry {
+    /// Install the startup snapshot before using this registry.
+    pub fn with_message_limits(mut self, limits: MessageLimits) -> Self {
+        self.message_limits = Arc::new(limits);
+        self.clients = Arc::new(Mutex::new(HashMap::new()));
+        self.credentials = Default::default();
+        self
+    }
+
+    pub fn message_limits(&self) -> &MessageLimits {
+        &self.message_limits
+    }
+
     /// Persistent, non-secret model snapshots, separate from package manifests.
     pub fn model_catalog_directory(&self) -> Option<PathBuf> {
         self.model_catalog_directory.clone().or_else(|| {
@@ -472,7 +496,6 @@ impl Registry {
     }
 
     pub fn new(root: PathBuf) -> Result<Self> {
-        MessageLimits::from_env()?;
         std::fs::create_dir_all(&root)?;
         #[cfg(unix)]
         {
@@ -481,6 +504,7 @@ impl Registry {
         }
         Ok(Self {
             root,
+            message_limits: Arc::new(MessageLimits::default()),
             model_catalog_directory: None,
             catalog: None,
             gate: Arc::new(Mutex::new(())),
@@ -493,7 +517,6 @@ impl Registry {
         Self::from_releases(releases)
     }
     pub fn from_releases(releases: Vec<Release>) -> Result<Self> {
-        MessageLimits::from_env()?;
         let mut identities = std::collections::HashSet::new();
         let mut active = std::collections::HashSet::new();
         for release in &releases {
@@ -561,6 +584,7 @@ impl Registry {
         }
         Ok(Self {
             root: PathBuf::new(),
+            message_limits: Arc::new(MessageLimits::default()),
             model_catalog_directory: None,
             catalog: Some(Arc::new(releases)),
             gate: Arc::new(Mutex::new(())),
@@ -850,6 +874,7 @@ impl Registry {
             &package.name,
             package.protocol_version,
             Some(&ProcessEnvironment::default()),
+            self.message_limits.for_provider(&package.name),
         )
         .await?;
         ensure!(
@@ -964,6 +989,7 @@ impl Registry {
                         &pin.name,
                         installed.package.protocol_version,
                         environment,
+                        self.message_limits.for_provider(&pin.name),
                     )
                     .await?,
                 );
@@ -1115,7 +1141,8 @@ mod tests {
                         &path,
                         1,
                         Some(&environment),
-                        MessageLimit::new(bytes).unwrap(),
+                        configuration::Configuration::parse(&format!("[defaults.transport]\nmax_message_bytes = 64\n[provider.fixture.transport]\nmax_message_bytes = {bytes}"))
+                            .unwrap().message_limits().unwrap().for_provider("fixture"),
                     )
                     .unwrap();
                     let result = connection.exchange("fixture", Operation::Describe).await;

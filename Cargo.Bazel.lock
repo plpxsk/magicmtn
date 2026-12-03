@@ -1,5 +1,5 @@
 {
-  "checksum": "32a3b30a49a7134e0fabeb00065b390630c24735b435a3e143a259df24736b70",
+  "checksum": "88492dfc5852a3e47a0294c1cbe398e60f5d174ea1aed3b5cdbd9543fa0342f5",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -6515,7 +6515,7 @@
       ],
       "version": "0.1.0"
     },
-    "magicmtn-cli 1.1.2": {
+    "magicmtn-cli 1.3.1": {
       "common_attrs": {
         "deps": [
           {
@@ -6610,7 +6610,7 @@
       "name": "magicmtn-cli",
       "repository": null,
       "targets": [],
-      "version": "1.1.2"
+      "version": "1.3.1"
     },
     "magicmtn-contracts 0.1.0": {
       "common_attrs": {
@@ -6905,6 +6905,10 @@
           {
             "id": "tokio 1.53.2",
             "target": "tokio"
+          },
+          {
+            "id": "toml 0.8.23",
+            "target": "toml"
           },
           {
             "id": "zeroize 1.9.0",
@@ -16736,7 +16740,7 @@
   ],
   "workspace_members": {
     "magicmtn-assets 0.1.0": "assets",
-    "magicmtn-cli 1.1.2": "cli",
+    "magicmtn-cli 1.3.1": "cli",
     "magicmtn-contracts 0.1.0": "sdk/rust/magicmtn-contracts",
     "magicmtn-engine 0.1.0": "core",
     "magicmtn-local 0.1.0": "local",
