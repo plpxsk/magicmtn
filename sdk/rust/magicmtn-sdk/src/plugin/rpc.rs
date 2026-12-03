@@ -95,6 +95,16 @@ impl MessageLimits {
         )
     }
 
+    /// Upper bound for shared ingress before the request selects a provider.
+    pub fn maximum(&self) -> MessageLimit {
+        MessageLimit(
+            self.providers
+                .values()
+                .map(|limit| limit.bytes())
+                .fold(self.global.bytes(), u64::max),
+        )
+    }
+
     pub fn for_provider(&self, provider: &str) -> MessageLimit {
         self.providers.get(provider).copied().unwrap_or(self.global)
     }
@@ -138,6 +148,7 @@ mod tests {
         assert_eq!(limits.for_provider("modal").bytes(), 1024);
         assert_eq!(limits.for_provider("google").bytes(), 2048);
         assert_eq!(limits.for_provider("aws").bytes(), 512);
+        assert_eq!(limits.maximum().bytes(), 2048);
     }
 
     #[test]
