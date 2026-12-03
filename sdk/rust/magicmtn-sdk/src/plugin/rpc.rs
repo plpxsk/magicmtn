@@ -6,8 +6,8 @@ use std::{
     io::{BufRead, Read, Write},
 };
 
+/// Internal host-to-provider transport setting; operator policy comes from TOML.
 pub const MAX_MESSAGE_BYTES_ENV: &str = "MAGICMTN_RPC_MAX_MESSAGE_BYTES";
-pub const PROVIDER_LIMITS_ENV: &str = "MAGICMTN_RPC_PROVIDER_LIMITS";
 pub const DEFAULT_MAX_MESSAGE_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,40 +59,33 @@ impl MessageLimit {
     }
 }
 
+#[derive(Clone, Debug)]
 /// Control-plane policy. Per-provider entries replace the global bound.
 pub struct MessageLimits {
     global: MessageLimit,
     providers: BTreeMap<String, MessageLimit>,
 }
 
+impl Default for MessageLimits {
+    fn default() -> Self {
+        Self::new(None, BTreeMap::new()).expect("valid shared default")
+    }
+}
+
 impl MessageLimits {
-    pub fn from_config(global: Option<&str>, providers: Option<&str>) -> Result<Self> {
-        let entries: BTreeMap<String, u64> = providers
-            .map(|value| {
-                serde_json::from_str(value)
-                    .map_err(|_| anyhow::anyhow!("invalid RPC provider limits"))
-            })
-            .transpose()?
-            .unwrap_or_default();
+    pub fn new(global: Option<u64>, providers: BTreeMap<String, u64>) -> Result<Self> {
         let mut limits = BTreeMap::new();
-        for (provider, value) in entries {
+        for (provider, value) in providers {
             ensure!(
                 !provider.is_empty(),
-                "RPC provider limit requires a provider name"
+                "message limit requires a provider name"
             );
             limits.insert(provider, MessageLimit::new(value)?);
         }
         Ok(Self {
-            global: global_limit(global)?,
+            global: MessageLimit::new(global.unwrap_or(DEFAULT_MAX_MESSAGE_BYTES))?,
             providers: limits,
         })
-    }
-
-    pub fn from_env() -> Result<Self> {
-        Self::from_config(
-            optional_env(MAX_MESSAGE_BYTES_ENV)?.as_deref(),
-            optional_env(PROVIDER_LIMITS_ENV)?.as_deref(),
-        )
     }
 
     /// Upper bound for shared ingress before the request selects a provider.
@@ -137,49 +130,20 @@ mod tests {
     #[test]
     fn policy_resolves_defaults_global_and_provider_overrides() {
         assert_eq!(
-            MessageLimits::from_config(None, None)
-                .unwrap()
-                .for_provider("google")
-                .bytes(),
+            MessageLimits::default().for_provider("google").bytes(),
             DEFAULT_MAX_MESSAGE_BYTES
         );
-        let limits =
-            MessageLimits::from_config(Some("1024"), Some(r#"{"google":2048,"aws":512}"#)).unwrap();
+        let limits = MessageLimits::new(
+            Some(1024),
+            BTreeMap::from([("google".into(), 2048), ("aws".into(), 512)]),
+        )
+        .unwrap();
         assert_eq!(limits.for_provider("modal").bytes(), 1024);
         assert_eq!(limits.for_provider("google").bytes(), 2048);
         assert_eq!(limits.for_provider("aws").bytes(), 512);
         assert_eq!(limits.maximum().bytes(), 2048);
-    }
-
-    #[test]
-    fn invalid_policy_fails_instead_of_using_a_default() {
-        for value in [
-            "",
-            "0",
-            "-1",
-            "+1",
-            "1.5",
-            " 1024",
-            "18446744073709551615",
-            "18446744073709551616",
-        ] {
-            assert!(
-                MessageLimits::from_config(Some(value), None).is_err(),
-                "{value}"
-            );
-        }
-        for value in [
-            "[]",
-            "null",
-            "{",
-            r#"{"google":0}"#,
-            r#"{"google":-1}"#,
-            r#"{"google":"1024"}"#,
-        ] {
-            assert!(
-                MessageLimits::from_config(None, Some(value)).is_err(),
-                "{value}"
-            );
+        for value in [0, u64::MAX] {
+            assert!(MessageLimits::new(Some(value), BTreeMap::new()).is_err());
         }
     }
 

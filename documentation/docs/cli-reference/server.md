@@ -26,13 +26,33 @@ Canonical is included in the local image catalog. Prepare it with `magic --local
 
 A successful start selects local mode for the CLI and Pi extension. Commands use the server’s saved address and private credential automatically. No MagicMtn account, subscription, or login is required. See the [computer command reference](computer.md) for listing, execution, and termination options.
 
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--bind <ADDRESS>` | `127.0.0.1:1924` | Listener address and port. Must use a loopback IP address, such as `127.0.0.1:1925`. |
-| `--network <NAME>` | Provider default | Override the Apple Container network for new sandboxes. Use `none` for isolation. |
-| `--ttl-seconds <SECONDS>` | `86400` | Lifetime for new sandboxes, from 1 to 86400 seconds. |
+| Flag                      | Default           | Description                                                                          |
+| ------------------------- | ----------------- | ------------------------------------------------------------------------------------ |
+| `--config <PATH>`         | `./magicmtn.toml` | Read server settings from a TOML file. An explicit path must exist.                  |
+| `--bind <ADDRESS>`        | `127.0.0.1:1924`  | Listener address and port. Must use a loopback IP address, such as `127.0.0.1:1925`. |
+| `--network <NAME>`        | Provider default  | Override the Apple Container network for new sandboxes. Use `none` for isolation.    |
+| `--ttl-seconds <SECONDS>` | `86400`           | Lifetime for new sandboxes, from 1 to 86400 seconds.                                 |
 
 Use an ID from `magic computer list` in `magic computer ssh <ID>` to open a shell, then type `exit` to return. Follow [Codex in a local sandbox](../coding-agents/codex.md) to use your ChatGPT subscription and MCP tools.
+
+## Message limits
+
+Create `magicmtn.toml` in the directory where you run `magic server start`:
+
+```toml
+[defaults.transport]
+max_message_bytes = 67_108_864
+
+[provider.aws.transport]
+max_message_bytes = 134_217_728
+
+[provider.google.transport]
+max_message_bytes = 134_217_728
+```
+
+Provider overrides replace the shared message budget; other providers inherit the default. Values are positive integer byte counts, including the RPC frame newline. Message budgets are separate from model context windows, which are measured in tokens.
+
+Select a different file with `magic server start --config /path/to/magicmtn.toml`. If the default file is absent, the server uses 64 MiB. Invalid values or unknown settings prevent startup. Restart the server to apply edits.
 
 ## Pi on your computer
 
@@ -58,9 +78,9 @@ Stop the server before installing or uninstalling providers. Keep provider versi
 
 By default, the server stores `magicmtn.sqlite3` and its private `connection.json` credential in `~/.config/magicmtn/local`. Local CLI commands read that credential automatically. Keep the directory to retain your records and credential; to back it up, stop the server and copy the entire directory.
 
-| Environment variable | Description |
-| --- | --- |
+| Environment variable        | Description                                                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `MAGICMTN_CONFIG_DIRECTORY` | Change the configuration and installed-provider directory from `~/.config/magicmtn`. Local state defaults to its `local` subdirectory. |
-| `MAGICMTN_LOCAL_DIRECTORY` | Override the database, credential, and lock directory. Set the same value for the server and local CLI commands. |
+| `MAGICMTN_LOCAL_DIRECTORY`  | Override the database, credential, and lock directory. Set the same value for the server and local CLI commands.                       |
 
 Each local directory supports one running server. This command uses bundled SQLite and has no PostgreSQL selection option.

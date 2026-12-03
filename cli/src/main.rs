@@ -222,6 +222,9 @@ enum ServerCommands {
     Stop,
     /// Initialize local state and serve sandbox operations until interrupted
     Start {
+        /// Read server settings from this TOML file (default: ./magicmtn.toml)
+        #[arg(long, value_name = "PATH")]
+        config: Option<PathBuf>,
         #[arg(long, default_value = "127.0.0.1:1924")]
         bind: std::net::SocketAddr,
         /// Loopback address for the web dashboard
@@ -728,6 +731,7 @@ async fn run(mut cli: Cli) -> Result<()> {
     if let Commands::Server { command } = command {
         return match command {
             ServerCommands::Start {
+                config,
                 bind,
                 ui_bind,
                 ttl_seconds,
@@ -741,6 +745,7 @@ async fn run(mut cli: Cli) -> Result<()> {
                 drop(transition);
                 magicmtn_local::run_with_ready(
                     magicmtn_local::Options {
+                        configuration: config,
                         bind,
                         ui_bind,
                         ttl_seconds,
@@ -1337,4 +1342,19 @@ async fn local_requests_never_request_cloud_login() {
     assert!(error.contains("private credential"), "{error}");
     assert!(!error.contains("magic login"), "{error}");
     server.abort();
+}
+
+#[cfg(test)]
+#[test]
+fn server_start_accepts_an_explicit_toml_configuration() {
+    let cli =
+        Cli::try_parse_from(["magic", "server", "start", "--config", "settings.toml"]).unwrap();
+    let Some(Commands::Server {
+        command: ServerCommands::Start { config, .. },
+    }) = cli.command
+    else {
+        panic!("expected server start");
+    };
+    assert_eq!(config, Some(PathBuf::from("settings.toml")));
+    assert!(Cli::try_parse_from(["magic", "server", "start", "--config"]).is_err());
 }

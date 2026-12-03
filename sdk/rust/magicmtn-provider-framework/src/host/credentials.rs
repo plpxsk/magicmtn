@@ -191,9 +191,9 @@ impl Registry {
         let configured = self.configured_environment(pin, Some(environment))?;
         let (mut connection, _scratch) = Client::spawn(
             &executable,
-            &pin.name,
             installed.package.protocol_version,
             Some(configured.as_ref().unwrap_or(environment)),
+            self.message_limits.for_provider(&pin.name),
         )?;
         let result = tokio::time::timeout(
             Duration::from_secs(10),
@@ -254,6 +254,7 @@ impl Registry {
             installed.package.protocol_version,
             Some(configured.as_ref().unwrap_or(environment)),
             Some(values),
+            self.message_limits.for_provider(&pin.name),
         )
         .await?;
         ensure!(
@@ -395,6 +396,7 @@ impl Registry {
                 installed.package.protocol_version,
                 Some(configured.as_ref().unwrap_or(&environment)),
                 Some(&active.credential.values),
+                self.message_limits.for_provider(&pin.name),
             )
             .await?,
         );

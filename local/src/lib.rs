@@ -35,6 +35,7 @@ pub struct Options {
     pub ui_bind: SocketAddr,
     pub directory: PathBuf,
     pub provider_directory: PathBuf,
+    pub configuration: Option<PathBuf>,
     pub ttl_seconds: u32,
     pub network: Option<String>,
 }
@@ -228,6 +229,10 @@ pub async fn run(options: Options) -> Result<()> {
 }
 
 pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>) -> Result<()> {
+    let limits = magicmtn_provider_framework::host::configuration::Configuration::load(
+        options.configuration.as_deref(),
+    )?
+    .message_limits()?;
     let _ = tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .try_init();
@@ -266,7 +271,7 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
     provider_lock
         .try_lock_shared()
         .context("provider store is being modified")?;
-    let registry = Registry::new(options.provider_directory)?;
+    let registry = Registry::new(options.provider_directory)?.with_message_limits(limits);
     let mut overrides = std::collections::BTreeMap::new();
     if let Some(network) = &options.network {
         overrides.insert(
@@ -390,4 +395,28 @@ async fn shutdown() {
     }
     #[cfg(not(unix))]
     let _ = tokio::signal::ctrl_c().await;
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn invalid_configuration_fails_before_creating_server_state() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("magicmtn.toml");
+    fs::write(&path, "[defaults.transport]\nmax_message_bytes = 0").unwrap();
+    let state = directory.path().join("state");
+    let result = run_with_ready(
+        Options {
+            bind: "127.0.0.1:0".parse().unwrap(),
+            ui_bind: "127.0.0.1:0".parse().unwrap(),
+            directory: state.clone(),
+            provider_directory: directory.path().join("providers"),
+            configuration: Some(path),
+            ttl_seconds: 3600,
+            network: None,
+        },
+        || panic!("invalid configuration must not signal readiness"),
+    )
+    .await;
+    assert!(result.is_err());
+    assert!(!state.exists());
 }
