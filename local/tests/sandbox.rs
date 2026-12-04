@@ -12,6 +12,10 @@ use uuid::Uuid;
 const TOKEN: &str = "test-local-token";
 
 fn provider(directory: &std::path::Path) -> anyhow::Result<Registry> {
+    named_provider(directory, "test-local")
+}
+
+fn named_provider(directory: &std::path::Path, name: &str) -> anyhow::Result<Registry> {
     use std::os::unix::fs::PermissionsExt;
     let script = directory.join("provider");
     let events = directory.join("events");
@@ -42,7 +46,7 @@ for line in sys.stdin:
     std::fs::write(&script, &code)?;
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700))?;
     let release: Release = serde_json::from_value(json!({
-        "package": {"name":"test-local", "version":"0.1.0", "protocol_version":1,
+        "package": {"name":name, "version":"0.1.0", "protocol_version":1,
             "os":std::env::consts::OS,"arch":std::env::consts::ARCH,
             "sha256":hex::encode(ring::digest::digest(&ring::digest::SHA256,code.as_bytes()).as_ref())},
         "manifest":{"manifest_version":1,"provider_version":"0.1.0", "capabilities":{
@@ -710,6 +714,55 @@ async fn canonical_default_is_frozen_before_dispatch_and_survives_restart() -> a
             .filter(|line| *line == "sandbox_create")
             .count(),
         1
+    );
+    registry.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn prepared_image_evidence_survives_provider_create_and_database_reopen() -> anyhow::Result<()>
+{
+    use magicmtn_engine::provider_connections::PreparedImage;
+    use magicmtn_engine::sandboxes::{self, Create, LocalPolicy, ServiceState};
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("prepared.sqlite3");
+    let db = Database::open(&path).await?;
+    let registry = named_provider(directory.path(), "e2b")?;
+    let store = Store::Sqlite(db.clone());
+    bootstrap(&store, &registry).await?;
+    let binding = store.binding(None, None, "e2b").await?;
+    let id = Uuid::new_v4();
+    let saved = sandboxes::create_record_with_image(
+        ServiceState {
+            store,
+            registry: registry.clone(),
+        },
+        Create {
+            template: "image:alpine:3.24.1".into(),
+            provider: "e2b".into(),
+            connection_id: Some(binding.connection_id),
+            idempotency_key: Some(id),
+            notes: None,
+        },
+        None,
+        &LocalPolicy { ttl_seconds: 3600 },
+        Some(PreparedImage {
+            connection_id: binding.connection_id,
+            generation: binding.generation,
+            reference: "alpine:3.24.1".into(),
+            resource: "verified-template".into(),
+        }),
+    )
+    .await
+    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    assert_eq!(
+        saved["metadata"]["_magicmtn_prepared_resource"],
+        "verified-template"
+    );
+    let reopened = Store::Sqlite(Database::open(&path).await?);
+    assert_eq!(
+        reopened.get(id).await?.unwrap()["metadata"]["_magicmtn_prepared_resource"],
+        "verified-template"
     );
     registry.shutdown().await;
     Ok(())

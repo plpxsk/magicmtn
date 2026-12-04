@@ -428,6 +428,9 @@ pub async fn create_record_with_image(
         }
     };
     let mut metadata = sandbox.metadata.take().unwrap_or_else(|| json!({}));
+    if let Some(image) = &prepared {
+        metadata["_magicmtn_prepared_resource"] = json!(image.resource);
+    }
     metadata["_magicmtn_connection"] = json!(binding);
     metadata["provider"] = json!(pin.name);
     metadata["_magicmtn_provider"] = json!(pin);
