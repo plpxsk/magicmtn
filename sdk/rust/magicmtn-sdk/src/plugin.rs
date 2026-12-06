@@ -208,6 +208,9 @@ pub struct ProviderManifest {
 }
 
 /// Required fields in the provider's JSON credential bundle.
+/// An empty list declares optional, provider-validated credential data. Hosts may
+/// send an empty bundle to select workload identity; providers validate any
+/// supplied fields before using them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CredentialSpec {
@@ -218,8 +221,7 @@ impl CredentialSpec {
     pub fn validate(&self) -> anyhow::Result<()> {
         let mut unique = std::collections::BTreeSet::new();
         anyhow::ensure!(
-            !self.fields.is_empty()
-                && self.fields.len() <= 32
+            self.fields.len() <= 32
                 && self.fields.iter().all(|field| {
                     !field.is_empty()
                         && field.len() <= 96
@@ -235,6 +237,22 @@ impl CredentialSpec {
 
     pub fn check_values(&self, values: &CredentialValues) -> anyhow::Result<()> {
         self.validate()?;
+        if self.fields.is_empty() {
+            anyhow::ensure!(
+                values.0.len() <= 32
+                    && values.0.iter().all(|(key, _)| !key.is_empty()
+                        && key.len() <= 96
+                        && key
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'))
+                    && values.0.iter().fold(0_usize, |size, (key, value)| size
+                        .saturating_add(key.len())
+                        .saturating_add(value.len()))
+                        <= 65_536,
+                "invalid optional provider credential bundle"
+            );
+            return Ok(());
+        }
         for field in &self.fields {
             anyhow::ensure!(
                 values.0.get(field).is_some_and(|value| !value.is_empty()),

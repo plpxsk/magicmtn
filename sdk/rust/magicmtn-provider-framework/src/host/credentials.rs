@@ -182,17 +182,19 @@ impl Registry {
             .credential
             .context("provider has no credential declaration")?;
         spec.check_values(values)?;
+        let configured = self.configured_environment(pin, Some(environment))?;
+        let environment = configured.as_ref().unwrap_or(environment);
         ensure!(
-            spec.fields
-                .iter()
+            values
+                .0
+                .keys()
                 .all(|field| !environment.values.contains_key(field)),
             "provider credential conflicts with configuration"
         );
-        let configured = self.configured_environment(pin, Some(environment))?;
         let (mut connection, _scratch) = Client::spawn(
             &executable,
             installed.package.protocol_version,
-            Some(configured.as_ref().unwrap_or(environment)),
+            Some(environment),
             self.message_limits.for_provider(&pin.name),
         )?;
         let result = tokio::time::timeout(
@@ -241,18 +243,20 @@ impl Registry {
             .as_ref()
             .context("provider has no credentials")?;
         spec.check_values(values)?;
+        let configured = self.configured_environment(pin, Some(environment))?;
+        let environment = configured.as_ref().unwrap_or(environment);
         ensure!(
-            spec.fields
-                .iter()
+            values
+                .0
+                .keys()
                 .all(|field| !environment.values.contains_key(field)),
             "provider credential conflicts with configuration"
         );
-        let configured = self.configured_environment(pin, Some(environment))?;
         let client = Client::start_with_credential(
             &executable,
             &pin.name,
             installed.package.protocol_version,
-            Some(configured.as_ref().unwrap_or(environment)),
+            Some(environment),
             Some(values),
             self.message_limits.for_provider(&pin.name),
         )
@@ -289,8 +293,9 @@ impl Registry {
                     "provider returned a setting outside its connection scope"
                 );
                 ensure!(
-                    spec.fields
-                        .iter()
+                    values
+                        .0
+                        .keys()
                         .all(|field| !connection.configuration.contains_key(field)),
                     "provider returned credential fields in configuration"
                 );
@@ -379,22 +384,26 @@ impl Registry {
             .as_ref()
             .context("provider has no credential declaration")?;
         spec.check_values(&active.credential.values)?;
-        ensure!(
-            spec.fields
-                .iter()
-                .all(|field| !configuration.contains_key(field)),
-            "provider credential conflicts with configuration"
-        );
         let environment = ProcessEnvironment {
             values: configuration.clone(),
         };
         let configured = self.configured_environment(pin, Some(&environment))?;
+        let environment = configured.as_ref().unwrap_or(&environment);
+        ensure!(
+            active
+                .credential
+                .values
+                .0
+                .keys()
+                .all(|field| !environment.values.contains_key(field)),
+            "provider credential conflicts with configuration"
+        );
         let started = Arc::new(
             Client::start_with_credential(
                 &executable,
                 &pin.name,
                 installed.package.protocol_version,
-                Some(configured.as_ref().unwrap_or(&environment)),
+                Some(environment),
                 Some(&active.credential.values),
                 self.message_limits.for_provider(&pin.name),
             )

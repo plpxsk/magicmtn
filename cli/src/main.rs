@@ -253,12 +253,7 @@ enum ProviderCommands {
     /// Configure an installed provider account
     Configure {
         name: String,
-        #[arg(
-            long,
-            required_unless_present = "secret_file",
-            conflicts_with = "secret_file",
-            value_name = "JSON"
-        )]
+        #[arg(long, conflicts_with = "secret_file", value_name = "JSON")]
         secret_string: Option<String>,
         #[arg(long, value_name = "PATH")]
         secret_file: Option<PathBuf>,
@@ -1130,7 +1125,7 @@ fn confirm_sandbox_termination(
 
 #[cfg(test)]
 #[test]
-fn provider_configuration_requires_one_json_source() {
+fn provider_configuration_accepts_optional_but_not_conflicting_json_sources() {
     let base = ["magic", "provider", "configure", "modal"];
     for arguments in [
         vec!["--secret-string", "{}"],
@@ -1138,7 +1133,7 @@ fn provider_configuration_requires_one_json_source() {
     ] {
         assert!(Cli::try_parse_from(base.into_iter().chain(arguments)).is_ok());
     }
-    assert!(Cli::try_parse_from(base).is_err());
+    assert!(Cli::try_parse_from(base).is_ok());
     assert!(Cli::try_parse_from(base.into_iter().chain([
         "--secret-string",
         "{}",
