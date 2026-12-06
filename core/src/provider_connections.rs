@@ -1118,6 +1118,37 @@ pub struct PreparedImage {
     pub resource: String,
 }
 
+/// Dispatch a sandbox create against the provider-native artifact selected by the host.
+/// The image must belong to the operation's binding, generation, and immutable reference.
+pub async fn dispatch_prepared_create(
+    pool: &PgPool,
+    registry: &Registry,
+    binding: &Binding,
+    scope: &str,
+    operation: Operation,
+    timeout: Duration,
+    image: &PreparedImage,
+) -> anyhow::Result<ProviderValue> {
+    ensure!(
+        binding.runner_id.is_none(),
+        "runner cannot accept a prepared image"
+    );
+    dispatch_with_image(
+        &pool.clone().into(),
+        registry,
+        binding,
+        scope,
+        operation,
+        timeout,
+        DispatchOptions {
+            cleanup: false,
+            image: Some(image),
+            admission: None,
+        },
+    )
+    .await
+}
+
 pub(crate) struct DispatchOptions<'a> {
     pub cleanup: bool,
     pub image: Option<&'a PreparedImage>,
@@ -1389,9 +1420,8 @@ mod tests {
         assert!(apply_managed_configuration("modal", &mut saved.clone(), &current).is_err());
     }
 
-    #[test]
-    fn prepared_image_is_scoped_to_connection_generation_and_reference() {
-        let binding = Binding {
+    fn prepared_test_binding() -> Binding {
+        Binding {
             connection_id: Uuid::new_v4(),
             organization_id: Uuid::new_v4(),
             generation: 1,
@@ -1419,7 +1449,59 @@ mod tests {
             credential_mode: "managed".into(),
             credential_ref: Some("managed:e2b".into()),
             runner_id: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn prepared_dispatch_rejects_runners_and_requires_a_live_binding() {
+        use crate::sandboxes::{LocalPolicy, SandboxPolicy};
+
+        let pool = PgPool::connect_lazy("postgres://localhost/test").unwrap();
+        pool.close().await;
+        let registry = Registry::from_releases(vec![]).unwrap();
+        let mut binding = prepared_test_binding();
+        let image = PreparedImage {
+            connection_id: binding.connection_id,
+            generation: binding.generation,
+            reference: format!("registry.test/base@sha256:{}", "a".repeat(64)),
+            resource: "verified-template".into(),
         };
+        let id = Uuid::new_v4();
+        let create = || Operation::SandboxCreate {
+            template: format!("image:{}|{id}", image.reference),
+            ttl_seconds: Some(120),
+        };
+        LocalPolicy { ttl_seconds: 120 }
+            .validate_launch_image(&pool, &binding, id, None)
+            .await
+            .unwrap();
+        for runner in [Some(Uuid::new_v4()), None] {
+            binding.runner_id = runner;
+            let error = dispatch_prepared_create(
+                &pool,
+                &registry,
+                &binding,
+                "session:test",
+                create(),
+                Duration::from_secs(1),
+                &image,
+            )
+            .await
+            .unwrap_err();
+            if runner.is_some() {
+                assert!(error.to_string().contains("runner cannot accept"));
+            } else {
+                assert!(matches!(
+                    error.downcast_ref::<sqlx::Error>(),
+                    Some(sqlx::Error::PoolClosed)
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn prepared_image_is_scoped_to_connection_generation_and_reference() {
+        let binding = prepared_test_binding();
         let mut image = PreparedImage {
             connection_id: binding.connection_id,
             generation: binding.generation,
