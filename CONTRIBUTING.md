@@ -18,12 +18,12 @@ bazel test //...
 
 Cargo uses a three-day cooldown when selecting newly published dependency versions.
 
-The [coverage workflow](.github/workflows/coverage.yml) runs the Rust workspace tests and uploads an LCOV report to [Codecov](https://app.codecov.io/gh/useMagicMtn/magicmtn). The coverage job provisions PostgreSQL 16 and enables database-backed integration tests. To generate the same report locally, start PostgreSQL and set `DATABASE_URL` to a test server where your role can create databases. Each integration test creates and migrates its own database. Run:
+The [coverage workflow](.github/workflows/coverage.yml) runs the Rust workspace tests and uploads an LCOV report to [Codecov](https://app.codecov.io/gh/useMagicMtn/magicmtn). The coverage job provisions PostgreSQL 16 and runs database integration tests, CLI file transfers, workspace commands, terminal streaming, shell setup, and uninstall fixtures under LLVM instrumentation. To generate the same report locally, start PostgreSQL and set `DATABASE_URL` to a test server where your role can create databases. Each integration test creates and migrates its own database. Install Fish, Caddy, OpenSSL, and the Python packages in `runtime/requirements.txt`, then run:
 
 ```sh
 rustup component add llvm-tools-preview
 cargo install cargo-llvm-cov --version 0.9.2 --locked
-MAGIC_NO_INSTALL_ANALYTICS=1 cargo llvm-cov --workspace --features magicmtn-engine/postgres-tests --locked --lcov --output-path target/lcov.info -- --test-threads=1
+scripts/test-coverage.sh
 ```
 
 For changes to the Pi extension, use Node.js 24 and run `npm ci --prefix interfaces/pi --ignore-scripts` followed by `npm --prefix interfaces/pi test`. For runtime changes, install `runtime/requirements.txt` into a Python 3.13 virtual environment and run `python -m unittest discover -s runtime/tests`. The [runtime CI workflow](.github/workflows/sandbox-runtime.yml) shows how to exercise the real Pi and OpenCode binaries.

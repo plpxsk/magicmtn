@@ -250,6 +250,96 @@ async fn revision_publication_and_rollback(pool: PgPool) {
             .unwrap(),
         updated
     );
+    // Selecting the same resources retains their frozen snapshots and revision.
+    let noop = SaveRequest {
+        expected_base_revision_id: Some(head),
+        expected_active_revision_id: Some(revision),
+        changes: Changes {
+            model_selection: Some(ModelSelection {
+                model_ids: vec![model],
+                default_model_id: model,
+                refresh_snapshots: false,
+            }),
+            compute_selection: Some(ComputeSelection {
+                compute_ids: vec![compute],
+                default_compute_id: compute,
+                refresh_snapshots: false,
+            }),
+            ..Default::default()
+        },
+        activation: Activation::Draft,
+        idempotency_key: "same-selection".into(),
+    };
+    let unchanged = definition::save(&pool, Actor::Local, id, noop.clone())
+        .await
+        .unwrap();
+    assert_eq!(unchanged["outcome"], "unchanged");
+    assert_eq!(unchanged["revision_id"], json!(head));
+    let prompt_id = Uuid::new_v4();
+    sqlx::query("INSERT INTO system_prompts(id,harness_id,name,content) VALUES($1,$2,'Review','Library prompt')")
+        .bind(prompt_id).bind(id).execute(&pool).await.unwrap();
+    let mut request = noop;
+    request.idempotency_key = "library-prompt".into();
+    request.changes.prompt = Some(PromptChange {
+        system_prompt: "Updated library prompt".into(),
+        library_prompt_id: Some(prompt_id),
+        expected_library_content_digest: Some("stale".into()),
+        update_library: true,
+    });
+    assert_eq!(
+        definition::save(&pool, Actor::Local, id, request.clone())
+            .await
+            .unwrap_err()
+            .0,
+        StatusCode::CONFLICT
+    );
+    request
+        .changes
+        .prompt
+        .as_mut()
+        .unwrap()
+        .expected_library_content_digest = Some(definition::content_digest("Library prompt"));
+    let saved = definition::save(&pool, Actor::Local, id, request.clone())
+        .await
+        .unwrap();
+    let content: String = sqlx::query_scalar("SELECT content FROM system_prompts WHERE id=$1")
+        .bind(prompt_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(content, "Updated library prompt");
+    let current = definition::read_configuration(&pool, Actor::Local, id)
+        .await
+        .unwrap();
+    assert_eq!(
+        current["artifact"]["prompt_provenance"]["library_prompt_id"],
+        json!(prompt_id)
+    );
+    assert_eq!(current["active_revision_id"], json!(revision));
+    request.expected_base_revision_id =
+        serde_json::from_value(saved["revision_id"].clone()).unwrap();
+    request.idempotency_key = "library-noop".into();
+    let prompt = request.changes.prompt.as_mut().unwrap();
+    prompt.update_library = false;
+    prompt.expected_library_content_digest = Some(definition::content_digest(&content));
+    request
+        .changes
+        .model_selection
+        .as_mut()
+        .unwrap()
+        .refresh_snapshots = true;
+    request
+        .changes
+        .compute_selection
+        .as_mut()
+        .unwrap()
+        .refresh_snapshots = true;
+    assert_eq!(
+        definition::save(&pool, Actor::Local, id, request)
+            .await
+            .unwrap()["outcome"],
+        "unchanged"
+    );
 }
 
 #[sqlx::test(migrator = "magicmtn_engine::schema::MIGRATOR")]
