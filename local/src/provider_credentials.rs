@@ -447,6 +447,130 @@ mod tests {
     use tower::ServiceExt;
 
     #[tokio::test]
+    async fn optional_credentials_preserve_keyless_setup_across_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let providers = root.join("providers");
+        let release = providers.join("fixture/1.0.0");
+        fs::create_dir_all(&release).unwrap();
+        let mut capabilities = Capabilities::sandbox(vec![SandboxOperation::Create]);
+        capabilities.setup = Some(magicmtn_sdk::provider_setup::SetupSpec {
+            options: [(
+                "project".into(),
+                magicmtn_sdk::provider_setup::ConfigurationOption {
+                    description: "Project".into(),
+                    default: None,
+                },
+            )]
+            .into(),
+        });
+        let manifest = ProviderManifest {
+            manifest_version: 1,
+            provider_version: "1.0.0".into(),
+            credential: Some(CredentialSpec { fields: vec![] }),
+            capabilities,
+        };
+        let script = r#"#!/bin/sh
+IFS= read -r frame || exit 1
+case "$frame" in *'"credential":{}'*) ;; *) exit 1 ;; esac
+reply() {
+    printf '{"id":%s,"protocol_version":4,"provider":"fixture","outcome":{"ok":%s}}\n' "$1" "$2"
+}
+case "$frame" in
+  *'"verify_account":true'*) reply 1 '{"kind":"verified_account","value":"projects/123"}'; exit ;;
+esac
+reply 1 '__MANIFEST__'
+id=1
+while IFS= read -r frame; do
+    id=$((id+1))
+    case "$frame" in
+      *'"name":"provider_configure"'*) reply "$id" '{"kind":"configured_connection","value":{"account":"projects/123","configuration":{"MAGICMTN_FIXTURE_PROJECT":"test-project"}}}' ;;
+      *'"name":"describe"'*) test "$MAGICMTN_FIXTURE_PROJECT" = test-project || exit 1; reply "$id" '__MANIFEST__' ;;
+      *'"name":"shutdown"'*) reply "$id" '{"kind":"done"}'; exit ;;
+      *) exit 1 ;;
+    esac
+done
+"#.replace("__MANIFEST__", &json!({"kind":"description", "value":manifest}).to_string());
+        let digest = hex::encode(digest(&SHA256, script.as_bytes()));
+        fs::write(release.join("provider"), script).unwrap();
+        fs::set_permissions(release.join("provider"), fs::Permissions::from_mode(0o700)).unwrap();
+        fs::write(
+            release.join("package.json"),
+            json!({
+                "name":"fixture", "version":"1.0.0", "protocol_version":4,
+                "os":std::env::consts::OS, "arch":std::env::consts::ARCH, "sha256":digest
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(
+            release.join("manifest.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        fs::write(providers.join("fixture/active"), "1.0.0").unwrap();
+        fs::write(release.join("registry-origin.json"), json!({
+            "registry":"registry-fixture", "pin":{"name":"fixture","version":"1.0.0","sha256":digest},
+            "archive_sha256":"a".repeat(64)
+        }).to_string()).unwrap();
+        let registry = Registry::new(providers.clone()).unwrap();
+        let database = Database::open(&root.join("local.sqlite")).await.unwrap();
+        database.bootstrap(&registry).await.unwrap();
+        let service = LocalCredentials::open(database.clone(), registry.clone(), root)
+            .await
+            .unwrap();
+        let binding = service.binding("fixture").await.unwrap();
+        service
+            .save(
+                binding,
+                b"{}",
+                Some(&[("project".into(), "test-project".into())].into()),
+            )
+            .await
+            .unwrap();
+        drop(service);
+        registry.shutdown().await;
+        let registry = Registry::new(providers).unwrap();
+        let service = LocalCredentials::open(database.clone(), registry.clone(), root)
+            .await
+            .unwrap();
+        let binding = service.binding("fixture").await.unwrap();
+        assert_eq!(
+            binding.configuration["MAGICMTN_FIXTURE_PROJECT"],
+            "test-project"
+        );
+        registry
+            .verify_connection(
+                &reference(&binding).unwrap(),
+                &binding.pin,
+                &ProcessEnvironment {
+                    values: binding.configuration.clone(),
+                },
+            )
+            .await
+            .unwrap();
+        let admission = registry
+            .admit_credential(&reference(&binding).unwrap(), &binding.pin)
+            .unwrap();
+        let client = registry
+            .prepared_client(admission, "after-restart", &binding.configuration)
+            .await
+            .unwrap();
+        assert!(matches!(
+            client
+                .call(
+                    magicmtn_sdk::plugin::Operation::Describe,
+                    std::time::Duration::from_secs(5)
+                )
+                .await
+                .unwrap(),
+            magicmtn_sdk::plugin::Value::Description(_)
+        ));
+        client.shutdown().await;
+        registry.shutdown().await;
+    }
+
+    #[tokio::test]
     async fn configuration_is_bound_to_account_and_survives_restart() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();

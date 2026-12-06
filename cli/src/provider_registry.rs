@@ -264,7 +264,7 @@ pub(crate) async fn configure(
     let installed = Registry::new(root)?.registry_release(name)?;
     ensure!(
         installed.manifest.credential.is_some(),
-        "provider uses workload identity or has no credential fields"
+        "provider does not declare configurable credentials"
     );
     let bytes = if let Some(path) = secret_file {
         let mut bytes = Vec::new();
@@ -275,9 +275,18 @@ pub(crate) async fn configure(
             .context("reading provider credential file")?;
         bytes
     } else {
-        secret_string
-            .context("provide a JSON credential string or file")?
-            .into_bytes()
+        match secret_string {
+            Some(value) => value.into_bytes(),
+            None if installed
+                .manifest
+                .credential
+                .as_ref()
+                .is_some_and(|spec| spec.fields.is_empty()) =>
+            {
+                b"{}".to_vec()
+            }
+            None => anyhow::bail!("provide a JSON credential string or file"),
+        }
     };
     ensure!(
         bytes.len() as u64 <= MAX_BUNDLE_BYTES,
@@ -285,6 +294,12 @@ pub(crate) async fn configure(
     );
     let credential: magicmtn_sdk::plugin::CredentialValues = serde_json::from_slice(&bytes)
         .map_err(|_| anyhow::anyhow!("invalid provider credential JSON"))?;
+    installed
+        .manifest
+        .credential
+        .as_ref()
+        .unwrap()
+        .check_values(&credential)?;
     let mut settings = BTreeMap::new();
     for option in options {
         let (key, value) = option
