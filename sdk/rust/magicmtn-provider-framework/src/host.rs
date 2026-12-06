@@ -1462,3 +1462,59 @@ mod tests {
             });
     }
 }
+
+#[cfg(test)]
+mod computer_catalog_tests {
+    use super::*;
+    use magicmtn_sdk::{
+        computer::{ComputerAllocation, ComputerOffering, OperatingSystem},
+        plugin::{Capabilities, SandboxOperation},
+    };
+
+    #[test]
+    fn catalog_validation_and_resource_admission_agree() {
+        let mut manifest = ProviderManifest {
+            manifest_version: MANIFEST_VERSION,
+            provider_version: "1.0.0".into(),
+            credential: None,
+            capabilities: Capabilities::sandbox(vec![SandboxOperation::Create]),
+        };
+        let offer = ComputerOffering {
+            id: "standard".into(),
+            os: OperatingSystem::Linux,
+            vcpu: 4,
+            ram_mib: 8192,
+            min_disk_gib: 8,
+            max_disk_gib: 20,
+        };
+        let create = |id: &str, disk_gib, ttl_seconds| Operation::ComputerCreate {
+            template: "image:test".into(),
+            ttl_seconds,
+            allocation: ComputerAllocation {
+                offering_id: id.into(),
+                disk_gib,
+            },
+        };
+        assert!(!manifest.capabilities.supports(&create("standard", 8, 5)));
+        manifest.capabilities.computer_offerings.push(offer.clone());
+        validate_manifest(PROTOCOL_VERSION, &manifest).unwrap();
+        for size in [8, 12, 20] {
+            let op = create("standard", size, 5);
+            assert_eq!(op.kind(), "computer_create");
+            assert!(manifest.capabilities.supports(&op));
+        }
+        for op in [
+            create("other", 8, 5),
+            create("standard", 7, 5),
+            create("standard", 21, 5),
+            create("standard", 8, 0),
+        ] {
+            assert!(!manifest.capabilities.supports(&op));
+        }
+        manifest.capabilities.computer_offerings.push(offer);
+        assert!(validate_manifest(PROTOCOL_VERSION, &manifest).is_err());
+        manifest.capabilities.computer_offerings.pop();
+        manifest.capabilities.sandbox_operations.clear();
+        assert!(validate_manifest(PROTOCOL_VERSION, &manifest).is_err());
+    }
+}
