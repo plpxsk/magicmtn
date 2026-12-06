@@ -270,10 +270,42 @@ enum ProviderCommands {
     },
 }
 
+fn parse_quantity(value: &str) -> Result<serde_json::Value, String> {
+    let number = |s: &str| {
+        s.parse::<u32>()
+            .ok()
+            .filter(|n| *n > 0)
+            .ok_or_else(|| "expected a positive integer".to_owned())
+    };
+    if value == "any" {
+        return Ok(json!("any"));
+    }
+    if let Some((lo, hi)) = value.split_once("..") {
+        let (lo, hi) = (number(lo)?, number(hi)?);
+        if lo > hi {
+            return Err("range endpoints must be ordered".into());
+        }
+        return Ok(json!([lo, hi]));
+    }
+    Ok(json!(number(value)?))
+}
+
 #[derive(Subcommand)]
 enum ComputerCommands {
     /// Create a managed computer, or use an explicit provider image
     New {
+        /// Guest operating system
+        #[arg(long, value_parser = ["linux","windows","macos"], default_value="linux")]
+        os: String,
+        /// RAM in GiB, an inclusive range such as 4..8, or any
+        #[arg(long, default_value="1", value_parser=parse_quantity)]
+        ram: serde_json::Value,
+        /// vCPU count, inclusive range, or any
+        #[arg(long, default_value="1", value_parser=parse_quantity)]
+        vcpu: serde_json::Value,
+        /// Minimum disk in GiB, inclusive range, or any (5–100 GiB provisioned)
+        #[arg(long, default_value="10", value_parser=parse_quantity)]
+        disk: serde_json::Value,
         #[arg(long)]
         image: Option<String>,
         /// Select a MagicMtn inference model (defaults to your saved Pi preference)
@@ -942,6 +974,10 @@ async fn run(mut cli: Cli) -> Result<()> {
     use reqwest::Method;
     match command {
         ComputerCommands::New {
+            os,
+            ram,
+            vcpu,
+            disk,
             image,
             model,
             pi_connection,
@@ -958,8 +994,12 @@ async fn run(mut cli: Cli) -> Result<()> {
                 "--provider and --notes require --image on the Cloud server"
             );
             let key = uuid::Uuid::new_v4();
-            let (route, body) = if local {
-                let mut body = images::creation_body(image.as_deref(), provider.as_deref(), key)?;
+            let (route, mut body) = if local {
+                let mut body =
+                    json!({"provider":provider.unwrap_or_default(),"idempotency_key":key});
+                if let Some(image) = image {
+                    body["template"] = json!(format!("image:{image}"));
+                }
                 body["connection_id"] = json!(connection);
                 body["notes"] = json!(notes);
                 ("v1/sandboxes", body)
@@ -969,7 +1009,7 @@ async fn run(mut cli: Cli) -> Result<()> {
                         "v1/sandboxes",
                         json!({
                             "template": format!("image:{image}"),
-                            "provider": provider.unwrap_or_else(|| "apple-container".into()),
+                            "provider": provider.unwrap_or_default(),
                             "connection_id": connection,
                             "idempotency_key": key,
                             "notes": notes,
@@ -981,6 +1021,7 @@ async fn run(mut cli: Cli) -> Result<()> {
                     ),
                 }
             };
+            body["filters"] = json!({"os":os,"ram":ram,"vcpu":vcpu,"disk":disk});
             let result = api.request(Method::POST, route, Some(body)).await?;
             let id = text(&result, "id");
             uuid::Uuid::parse_str(id)

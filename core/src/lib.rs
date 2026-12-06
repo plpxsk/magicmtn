@@ -31,4 +31,5 @@ pub mod schema;
 pub mod sandbox_images;
 pub mod sandbox_storage;
 
+pub mod computer_selection;
 pub mod workspace_template;

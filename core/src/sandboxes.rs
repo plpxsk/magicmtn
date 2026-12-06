@@ -7,6 +7,7 @@ use axum::{
     Json, Router,
 };
 use magicmtn_provider_framework::host::Registry;
+use magicmtn_sdk::computer::ComputerAllocation;
 use magicmtn_sdk::plugin::{Operation, Value as ProviderValue};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -15,6 +16,8 @@ use std::time::Duration;
 
 use uuid::Uuid;
 mod workloads;
+use crate::computer_selection::{Candidate, ComputerEligibleSetElectionDecider, ComputerFilters};
+use crate::provider_connections::Binding;
 use crate::sandbox_storage::Store;
 
 #[derive(Clone)]
@@ -63,6 +66,9 @@ pub trait SandboxPolicy: Send + Sync {
     }
     fn preferred_connection(&self, _provider: &str) -> Option<String> {
         None
+    }
+    fn computer_election(&self) -> ComputerEligibleSetElectionDecider<'_> {
+        ComputerEligibleSetElectionDecider::default()
     }
     fn user_id(&self) -> Option<Uuid> {
         None
@@ -211,7 +217,9 @@ async fn show(
 pub struct Create {
     #[serde(default)]
     pub template: String,
+    #[serde(default)]
     pub provider: String,
+    pub filters: Option<ComputerFilters>,
     pub connection_id: Option<Uuid>,
     pub idempotency_key: Option<Uuid>,
     pub notes: Option<String>,
@@ -221,10 +229,103 @@ async fn create(
     axum::Extension(policy): axum::Extension<std::sync::Arc<dyn SandboxPolicy>>,
     Json(body): Json<Create>,
 ) -> Reply {
-    policy.allow_provider(&body.provider)?;
+    if !body.provider.is_empty() || body.filters.is_none() {
+        policy.allow_provider(&body.provider)?;
+    }
     create_record(s, body, None, policy.as_ref())
         .await
         .map(|record| Json(policy.public_record(record)))
+}
+
+async fn select_computer(
+    s: &ServiceState,
+    body: &Create,
+    filters: &ComputerFilters,
+    policy: &dyn SandboxPolicy,
+    managed: bool,
+) -> Result<(Binding, Candidate), ApiError> {
+    let bindings = match &s.store {
+        Store::Postgres(pool) => {
+            let rows = sqlx::query("SELECT c.* FROM provider_connections c
+                WHERE c.organization_id=magicmtn_current_organization() AND c.status='enabled'
+                  AND ($1::uuid IS NULL OR c.id=$1) AND ($2='' OR c.provider=$2)
+                  AND NOT EXISTS (SELECT FROM organization_providers op WHERE op.organization_id=c.organization_id
+                      AND op.provider=c.provider AND op.status='disabled')
+                  AND (c.runner_id IS NULL OR EXISTS (SELECT FROM provider_runners r WHERE r.id=c.runner_id
+                      AND r.organization_id=c.organization_id AND r.revoked_at IS NULL AND r.last_seen_at>now()-interval '15 seconds'))")
+                .bind(body.connection_id).bind(&body.provider).fetch_all(pool).await.map_err(failed)?;
+            rows.iter()
+                .map(Binding::decode)
+                .collect::<anyhow::Result<Vec<_>>>()
+                .map_err(failed)?
+        }
+        #[cfg(feature = "sqlite")]
+        Store::Sqlite(db) => {
+            let rows:Vec<Value> = sqlx::query_scalar("SELECT binding FROM provider_connections WHERE status='enabled' AND (? IS NULL OR id=?) AND (?='' OR provider=?)")
+                .bind(body.connection_id.map(|id| id.to_string())).bind(body.connection_id.map(|id| id.to_string()))
+                .bind(&body.provider).bind(&body.provider).fetch_all(&db.pool).await.map_err(failed)?;
+            rows.into_iter()
+                .map(serde_json::from_value)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)?
+        }
+    };
+    let election = policy.computer_election();
+    let mut winner: Option<(Binding, Candidate)> = None;
+    for binding in bindings {
+        if (!managed && policy.allow_provider(&binding.pin.name).is_err())
+            || crate::provider_connections::ensure_sandbox(&binding).is_err()
+            || crate::provider_connections::admit_credential(&s.registry, &binding).is_err()
+        {
+            continue;
+        }
+        let Some(candidate) = election
+            .elect(
+                filters,
+                binding
+                    .manifest
+                    .capabilities
+                    .computer_offerings
+                    .iter()
+                    .map(|o| (binding.pin.name.as_str(), binding.connection_id, o)),
+            )
+            .map_err(|e| invalid(&e.to_string()))?
+        else {
+            continue;
+        };
+        #[cfg(feature = "sqlite")]
+        if let Store::Sqlite(db) = &s.store {
+            let mut template = body.template.clone();
+            match crate::sandbox_images::resolve_launch(
+                db,
+                &mut binding.clone(),
+                &mut template,
+                None,
+            )
+            .await
+            {
+                // The local image registry currently prepares Linux artifacts.
+                Ok(Some(_)) if filters.os != magicmtn_sdk::computer::OperatingSystem::Linux => {
+                    continue
+                }
+                Err(error) if error.is::<sqlx::Error>() => return Err(failed(error)),
+                Err(_) => continue,
+                Ok(_) => {}
+            }
+        }
+        if winner
+            .as_ref()
+            .is_none_or(|(_, best)| election.compare(&candidate, best).is_lt())
+        {
+            winner = Some((binding, candidate));
+        }
+    }
+    winner.ok_or_else(|| {
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "no available computer offering matches the requested resources and image".into(),
+        )
+    })
 }
 
 // Pi workspaces share the same durable create receipts and lifecycle as every
@@ -241,11 +342,24 @@ pub async fn create_record(
 /// Trusted hosts can pin a provider-native artifact prepared for the selected connection.
 pub async fn create_record_with_image(
     s: impl Into<ServiceState>,
-    mut body: Create,
+    body: Create,
     workspace: Option<Value>,
     policy: &dyn SandboxPolicy,
     prepared: Option<crate::provider_connections::PreparedImage>,
 ) -> Result<Value, (StatusCode, String)> {
+    create_record_with_election(s, body, workspace, policy, prepared, None).await
+}
+
+/// Carry a trusted host election into durable creation. A concurrent change to
+/// the connection invalidates that election before any provider dispatch.
+pub async fn create_record_with_election(
+    s: impl Into<ServiceState>,
+    mut body: Create,
+    workspace: Option<Value>,
+    policy: &dyn SandboxPolicy,
+    prepared: Option<crate::provider_connections::PreparedImage>,
+    elected: Option<(i64, ComputerAllocation)>,
+) -> Result<Value, ApiError> {
     let s = s.into();
     let id = body.idempotency_key.unwrap_or_else(Uuid::new_v4);
     if body.template.is_empty() && matches!(&s.store, Store::Postgres(_)) {
@@ -265,21 +379,82 @@ pub async fn create_record_with_image(
         Some("general-agent") => "_magicmtn_general_agent",
         _ => "_magicmtn_workspace",
     };
-    let binding = s
-        .store
-        .binding(
-            body.connection_id,
-            policy.preferred_connection(&body.provider).as_deref(),
-            &body.provider,
-        )
-        .await
-        .map_err(|error| {
-            if error.is::<crate::sandbox_storage::ConnectionSelectionRequired>() {
-                invalid("select an explicit provider connection")
-            } else {
-                failed(error)
+    let mut allocation = None;
+    let binding = if let Some(filters) = &body.filters {
+        filters.validate().map_err(|e| invalid(&e.to_string()))?;
+        if let Some(saved) = s.store.get(id).await.map_err(failed)? {
+            let binding = &saved["metadata"]["_magicmtn_connection"];
+            let request_template = &saved["metadata"]["_magicmtn_requested_template"];
+            if saved["metadata"]["_magicmtn_filters"] != json!(filters)
+                || (!body.provider.is_empty() && binding["pin"]["name"] != body.provider)
+                || body
+                    .connection_id
+                    .is_some_and(|id| binding["connection_id"] != json!(id))
+                || request_template != &json!(body.template)
+                || saved["metadata"].get(snapshot_key) != workspace.as_ref()
+            {
+                return Err(invalid("idempotency key conflicts"));
             }
-        })?;
+            return Ok(saved);
+        }
+        let (binding, candidate) = if let Some((generation, expected)) = elected {
+            let id = body
+                .connection_id
+                .ok_or_else(|| invalid("missing elected connection"))?;
+            let binding = s
+                .store
+                .binding(Some(id), None, &body.provider)
+                .await
+                .map_err(failed)?;
+            let candidate = policy
+                .computer_election()
+                .elect(
+                    filters,
+                    binding
+                        .manifest
+                        .capabilities
+                        .computer_offerings
+                        .iter()
+                        .filter(|o| o.id == expected.offering_id)
+                        .map(|o| (binding.pin.name.as_str(), id, o)),
+                )
+                .map_err(failed)?
+                .filter(|c| {
+                    c.allocation == expected
+                        && binding.generation == generation
+                        && binding.pin.name == body.provider
+                })
+                .ok_or_else(|| {
+                    (
+                        StatusCode::CONFLICT,
+                        "elected computer offering changed".into(),
+                    )
+                })?;
+            (binding, candidate)
+        } else {
+            select_computer(&s, &body, filters, policy, workspace.is_some()).await?
+        };
+        allocation = Some(candidate.allocation);
+        body.provider = binding.pin.name.clone();
+        body.connection_id = Some(binding.connection_id);
+        binding
+    } else {
+        s.store
+            .binding(
+                body.connection_id,
+                policy.preferred_connection(&body.provider).as_deref(),
+                &body.provider,
+            )
+            .await
+            .map_err(|error| {
+                if error.is::<crate::sandbox_storage::ConnectionSelectionRequired>() {
+                    invalid("select an explicit provider connection")
+                } else {
+                    failed(error)
+                }
+            })?
+    };
+    let requested_template = body.template.clone();
     if binding.pin.name != body.provider {
         return Err(invalid("provider differs from connection"));
     }
@@ -306,7 +481,8 @@ pub async fn create_record_with_image(
         return Err(invalid("notes must be at most 30 characters"));
     }
     if let Some(saved) = s.store.get(id).await.map_err(failed)? {
-        if saved["template"] != body.template
+        if saved["metadata"]["_magicmtn_filters"] != json!(body.filters)
+            || saved["template"] != body.template
             || saved["metadata"]["_magicmtn_connection"]["connection_id"]
                 != json!(binding.connection_id)
             || saved["metadata"].get(snapshot_key) != workspace.as_ref()
@@ -325,6 +501,11 @@ pub async fn create_record_with_image(
         })?;
     let mut metadata =
         json!({"_magicmtn_connection":binding,"_magicmtn_provider":pin,"_magicmtn_scope":scope});
+    if let Some(filters) = body.filters {
+        metadata["_magicmtn_filters"] = json!(filters);
+        metadata["_magicmtn_allocation"] = json!(allocation);
+        metadata["_magicmtn_requested_template"] = json!(requested_template);
+    }
     #[cfg(feature = "sqlite")]
     if let Some(name) = &image_selection {
         metadata["_magicmtn_image_selection"] = json!(name);
@@ -392,9 +573,16 @@ pub async fn create_record_with_image(
         &s.registry,
         &binding,
         &scope,
-        Operation::SandboxCreate {
-            template: specification,
-            ttl_seconds: Some(ttl_seconds),
+        match allocation.clone() {
+            Some(allocation) => Operation::ComputerCreate {
+                template: specification,
+                ttl_seconds,
+                allocation,
+            },
+            None => Operation::SandboxCreate {
+                template: specification,
+                ttl_seconds: Some(ttl_seconds),
+            },
         },
         Duration::from_secs(120),
         crate::provider_connections::DispatchOptions {
@@ -435,6 +623,11 @@ pub async fn create_record_with_image(
     metadata["provider"] = json!(pin.name);
     metadata["_magicmtn_provider"] = json!(pin);
     metadata["_magicmtn_scope"] = json!(scope);
+    if let Some(filters) = body.filters {
+        metadata["_magicmtn_filters"] = json!(filters);
+        metadata["_magicmtn_allocation"] = json!(allocation);
+        metadata["_magicmtn_requested_template"] = json!(requested_template);
+    }
     #[cfg(feature = "sqlite")]
     if let Some(name) = &image_selection {
         metadata["_magicmtn_image_selection"] = json!(name);

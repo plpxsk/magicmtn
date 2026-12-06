@@ -8,7 +8,7 @@ Commands use Cloud by default. For a [local server](server.md), add `--local`; l
 
 ## new
 
-Create a managed sandbox using your configured backend:
+Create a Linux computer with 1 vCPU, 1 GiB of RAM, and at least 10 GiB of disk:
 
 ```sh
 magic computer new
@@ -20,21 +20,29 @@ The command prints the new sandbox ID to standard output. In Fish, use `read -x`
 magic computer new | read -x devbox
 ```
 
+To request between 4 and 8 GiB of RAM with any vCPU count, run:
+
+```sh
+magic computer new --os linux --ram 4..8 --vcpu any --disk 10
+```
+
+Choose `linux`, `windows`, or `macos` for the guest OS. RAM and vCPU counts match exactly. A single disk size sets a minimum. Each numeric flag also accepts `any` or an inclusive range such as `10..20`. Disk allocations are between 5 and 100 GiB. The default election chooses the smallest disk that fits, then breaks ties by provider, offering ID, and connection ID. If no available offering matches, the command exits before creating a computer.
+
 To select an image explicitly, pass `--image`:
 
 ```sh
 magic computer new --image <IMAGE> \
-  --provider apple-container
+  --provider firecracker
 ```
 
-| Flag | Required | Description |
-| --- | --- | --- |
-| `--image <IMAGE>` | No | Custom image available to the selected provider. Omit to use Canonical locally or managed creation in Cloud. |
-| `--model <MODEL>` | No | Model UUID for managed creation. Defaults to your saved Pi preference. Cannot be combined with `--image` or `--pi-connection`. |
-| `--pi-connection <PI_CONNECTION>` | No | Connected Pi inference profile UUID for managed creation. Cannot be combined with `--image` or `--model`. |
-| `--provider <PROVIDER>` | No | Sandbox provider. Defaults to the host’s local provider in local mode. Cloud selections require `--image`. |
-| `--connection <CONNECTION>` | No | Connection for an explicit image. Requires `--image`. |
-| `--notes <NOTES>` | No | Notes to save with the sandbox. Cloud selections require `--image`. |
+| Flag                              | Required | Description                                                                                                                    |
+| --------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `--image <IMAGE>`                 | No       | Custom image available to the selected provider. Omit to use Canonical locally or managed creation in Cloud.                   |
+| `--model <MODEL>`                 | No       | Model UUID for managed creation. Defaults to your saved Pi preference. Cannot be combined with `--image` or `--pi-connection`. |
+| `--pi-connection <PI_CONNECTION>` | No       | Connected Pi inference profile UUID for managed creation. Cannot be combined with `--image` or `--model`.                      |
+| `--provider <PROVIDER>`           | No       | Restrict selection to this provider. Cloud selections require `--image`.                                                       |
+| `--connection <CONNECTION>`       | No       | Connection for an explicit image. Requires `--image`.                                                                          |
+| `--notes <NOTES>`                 | No       | Notes to save with the sandbox. Cloud selections require `--image`.                                                            |
 
 For managed creation, see [sandbox backend configuration](../coding-agents/config.md).
 

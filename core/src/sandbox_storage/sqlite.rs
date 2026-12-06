@@ -74,15 +74,16 @@ impl Database {
             })
             .map(|r| r.package.name.clone())
             .collect();
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let existing: Vec<(String, String)> =
             sqlx::query_as("SELECT id,provider FROM provider_connections WHERE status='enabled'")
-                .fetch_all(&self.pool)
+                .fetch_all(&mut *tx)
                 .await?;
         for (id, provider) in existing {
             if !active.contains(&provider) {
                 sqlx::query("UPDATE provider_connections SET status='disabled' WHERE id=?")
                     .bind(id)
-                    .execute(&self.pool)
+                    .execute(&mut *tx)
                     .await?;
             }
         }
@@ -93,7 +94,7 @@ impl Database {
         }) {
             let name = &release.package.name;
             let saved: Option<String> = sqlx::query_scalar("SELECT s.configuration FROM provider_setup s JOIN provider_connections c ON c.id=s.connection_id WHERE c.reference=?")
-                .bind(format!("connection:self-{name}")).fetch_optional(&self.pool).await?;
+                .bind(format!("connection:self-{name}")).fetch_optional(&mut *tx).await?;
             let saved: std::collections::BTreeMap<String, String> = saved
                 .map(|value| serde_json::from_str(&value))
                 .transpose()?
@@ -122,17 +123,17 @@ impl Database {
             };
             // Apply startup settings and provider upgrades to future sandboxes.
             // Existing resources retain their original binding and release pin.
-            sqlx::query("INSERT INTO provider_connections(id,reference,provider,binding) VALUES(?,?,?,?) ON CONFLICT(reference) DO UPDATE SET status='enabled',binding=json_set(excluded.binding,'$.connection_id',json_extract(provider_connections.binding,'$.connection_id'),'$.generation',json_extract(provider_connections.binding,'$.generation')+1) WHERE json_extract(provider_connections.binding,'$.configuration')<>json_extract(excluded.binding,'$.configuration') OR json_extract(provider_connections.binding,'$.pin')<>json_extract(excluded.binding,'$.pin') OR provider_connections.status<>'enabled'").bind(binding.connection_id.to_string()).bind(&binding.connection_ref).bind(name).bind(json!(binding)).execute(&self.pool).await?;
+            sqlx::query("INSERT INTO provider_connections(id,reference,provider,binding) VALUES(?,?,?,?) ON CONFLICT(reference) DO UPDATE SET status='enabled',binding=json_set(excluded.binding,'$.connection_id',json_extract(provider_connections.binding,'$.connection_id'),'$.generation',json_extract(provider_connections.binding,'$.generation')+1) WHERE json_extract(provider_connections.binding,'$.configuration')<>json_extract(excluded.binding,'$.configuration') OR json_extract(provider_connections.binding,'$.pin')<>json_extract(excluded.binding,'$.pin') OR provider_connections.status<>'enabled'").bind(binding.connection_id.to_string()).bind(&binding.connection_ref).bind(name).bind(json!(binding)).execute(&mut *tx).await?;
         }
         // Retain and validate frozen releases, including resources awaiting cleanup.
         let mut bindings: Vec<Value> =
             sqlx::query_scalar("SELECT binding FROM provider_connections WHERE status='enabled'")
-                .fetch_all(&self.pool)
+                .fetch_all(&mut *tx)
                 .await?;
-        bindings.extend(sqlx::query_scalar::<_,Value>("SELECT json_extract(record,'$.metadata._magicmtn_connection') FROM sandboxes WHERE status<>'ended'").fetch_all(&self.pool).await?);
+        bindings.extend(sqlx::query_scalar::<_,Value>("SELECT json_extract(record,'$.metadata._magicmtn_connection') FROM sandboxes WHERE status<>'ended'").fetch_all(&mut *tx).await?);
         bindings.extend(
             sqlx::query_scalar::<_, Value>("SELECT m.binding FROM local_models m WHERE EXISTS(SELECT 1 FROM local_pi_sessions s WHERE s.model_id=m.id AND s.desired<>'terminated')")
-                .fetch_all(&self.pool)
+                .fetch_all(&mut *tx)
                 .await?,
         );
         for value in bindings {
@@ -143,6 +144,7 @@ impl Database {
                 "retained provider digest differs"
             );
         }
+        tx.commit().await?;
         Ok(())
     }
     pub async fn records(&self, prefix: Option<&str>) -> Result<Vec<Value>> {
