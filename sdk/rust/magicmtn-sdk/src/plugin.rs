@@ -77,6 +77,8 @@ pub struct DiscoveredModel {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub computer_offerings: Vec<crate::computer::ComputerOffering>,
     /// Account configuration, separate from workload operations.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<crate::provider_setup::SetupSpec>,
@@ -102,6 +104,7 @@ pub struct Capabilities {
 impl Capabilities {
     pub fn sandbox(operations: Vec<SandboxOperation>) -> Self {
         Self {
+            computer_offerings: vec![],
             setup: None,
             search: false,
             inference_tasks: vec![],
@@ -117,6 +120,7 @@ impl Capabilities {
     }
     pub fn inference(tasks: Vec<String>) -> Self {
         Self {
+            computer_offerings: vec![],
             setup: None,
             search: false,
             inference_tasks: tasks,
@@ -151,6 +155,17 @@ impl Capabilities {
                 .contains(&SandboxOperation::PrepareImage),
             Operation::Search { .. } => self.search,
             Operation::Describe | Operation::Shutdown => true,
+            Operation::ComputerCreate {
+                allocation,
+                ttl_seconds,
+                ..
+            } => {
+                *ttl_seconds > 0
+                    && self
+                        .computer_offerings
+                        .iter()
+                        .any(|offer| offer.supports(allocation))
+            }
             Operation::SandboxCreate { .. } => {
                 self.sandbox_operations.contains(&SandboxOperation::Create)
             }
@@ -357,6 +372,11 @@ pub enum Operation {
     Search {
         request: SearchRequest,
     },
+    ComputerCreate {
+        template: String,
+        ttl_seconds: u32,
+        allocation: crate::computer::ComputerAllocation,
+    },
     SandboxCreate {
         template: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -418,6 +438,7 @@ impl Operation {
             Self::ProviderConfigure { .. } => "provider_configure",
             Self::Describe => "describe",
             Self::Shutdown => "shutdown",
+            Self::ComputerCreate { .. } => "computer_create",
             Self::SandboxCreate { .. } => "sandbox_create",
             Self::SandboxStatus { .. } => "sandbox_status",
             Self::SandboxSsh { .. } => "sandbox_ssh",
