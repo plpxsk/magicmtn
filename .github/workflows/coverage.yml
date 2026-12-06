@@ -47,8 +47,16 @@ jobs:
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-llvm-cov@0.9.2
-      - name: Generate Rust coverage
-        run: cargo llvm-cov --workspace --features magicmtn-engine/postgres-tests --locked --lcov --output-path target/lcov.info -- --test-threads=1
+      - name: Install CLI fixture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fish caddy openssl
+          python3 -m venv "$RUNNER_TEMP/coverage-python"
+          "$RUNNER_TEMP/coverage-python/bin/pip" install -r runtime/requirements.txt
+      - name: Generate Rust and CLI coverage
+        env:
+          COVERAGE_PYTHON: ${{ runner.temp }}/coverage-python/bin/python
+        run: scripts/test-coverage.sh
       - name: Upload coverage to Codecov
         if: github.actor != 'dependabot[bot]'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

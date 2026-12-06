@@ -26,7 +26,7 @@ class ShellSetupTest(unittest.TestCase):
         if pid == 0:
             # Model curl | sh: stdin is unavailable for a consent response.
             os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
-            os.execve(self.binary, [self.binary, "completion", shell, "--path", str(self.bin_dir)], self.env)
+            os.execve(self.binary, [self.binary, "--server-url", "http://127.0.0.1:1", "completion", shell, "--path", str(self.bin_dir)], self.env)
         output = b""
         sent = False
         deadline = time.monotonic() + 10
@@ -62,7 +62,7 @@ class ShellSetupTest(unittest.TestCase):
                 self.assertEqual(list(self.home.iterdir()), [])
 
     def test_no_terminal_skips_configuration(self):
-        result = subprocess.run([self.binary, "completion", "zsh", "--path", str(self.bin_dir)],
+        result = subprocess.run([self.binary, "--server-url", "http://127.0.0.1:1", "completion", "zsh", "--path", str(self.bin_dir)],
                                 env=self.env, stdin=subprocess.DEVNULL, capture_output=True,
                                 start_new_session=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
