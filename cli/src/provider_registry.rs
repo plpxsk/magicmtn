@@ -211,7 +211,18 @@ pub(crate) async fn install_file(file: &Path) -> Result<()> {
 
 async fn install_package(bytes: &[u8], source: Option<(&Provider, &Artifact)>) -> Result<()> {
     let root = crate::configuration::directory()?.join("providers");
-    let _lock = crate::configuration::lock_provider_store(&root)?;
+    // Startup and installs serialize. Installed versions are immutable and
+    // activation uses rename, so a running server can keep using pinned releases.
+    let _transition = crate::mode::transition()?;
+    std::fs::create_dir_all(&root)?;
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(root.join(".lock"))?;
+    lock.try_lock_shared()
+        .context("provider store is being modified")?;
     let installed = install_at(&root, bytes, source).await?;
     println!(
         "Installed {} {} ({}-{})",
@@ -220,7 +231,21 @@ async fn install_package(bytes: &[u8], source: Option<(&Provider, &Artifact)>) -
         installed.package.os,
         installed.package.arch,
     );
-    drop(_lock);
+    if let Some(directory) = crate::mode::running_directory()? {
+        let info = magicmtn_local::connection(&directory)?;
+        let url = reqwest::Url::parse(&info.url)?;
+        ensure!(
+            url.scheme() == "http"
+                && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")),
+            "local connection must use loopback HTTP"
+        );
+        let mut api = crate::Api::new(&info.url)?;
+        api.local = true;
+        api.token = Some(info.token);
+        api.request(reqwest::Method::POST, "v1/providers/refresh", None)
+            .await
+            .context("package installed but the local catalog refresh failed")?;
+    }
     Ok(())
 }
 

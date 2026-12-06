@@ -56,7 +56,8 @@ async fn sandbox_uses_server_access_even_with_missing_or_stale_cached_plan() {
                     } else {
                         assert_eq!(body["template"], "image:alpine");
                         if body["connection_id"].is_null() {
-                            assert_eq!(body["provider"], "apple-container");
+                            assert_eq!(body["provider"], "");
+                            assert_eq!(body["filters"],json!({"os":"linux","ram":[4,8],"vcpu":"any","disk":10}));
                         } else {
                             assert_eq!(body["provider"], "firecracker");
                             assert_eq!(
@@ -100,7 +101,7 @@ async fn sandbox_uses_server_access_even_with_missing_or_stale_cached_plan() {
             vec!["new"],
             vec!["list"],
             vec!["show", organization],
-            vec!["new", "--image", "alpine"],
+            vec!["new", "--image", "alpine", "--ram", "4..8", "--vcpu", "any"],
             vec![
                 "new",
                 "--image",

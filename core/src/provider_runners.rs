@@ -136,7 +136,7 @@ async fn result(
     } else {
         "failed"
     };
-    let changed=sqlx::query("UPDATE provider_rpc_jobs SET state=$4,result=$5 WHERE id=$1 AND runner_id=$2 AND lease_token=$3 AND ((state='dispatched' AND expires_at>now()) OR (state IN ('dispatched','uncertain') AND $4='completed' AND ((operation->>'name'='sandbox_create' AND $5#>>'{ok,kind}'='sandbox') OR (operation->>'name'='inference_deployment_create' AND $5#>>'{ok,kind}'='inference_deployment'))))")
+    let changed=sqlx::query("UPDATE provider_rpc_jobs SET state=$4,result=$5 WHERE id=$1 AND runner_id=$2 AND lease_token=$3 AND ((state='dispatched' AND expires_at>now()) OR (state IN ('dispatched','uncertain') AND $4='completed' AND ((operation->>'name' IN ('sandbox_create','computer_create') AND $5#>>'{ok,kind}'='sandbox') OR (operation->>'name'='inference_deployment_create' AND $5#>>'{ok,kind}'='inference_deployment'))))")
         .bind(id).bind(runner).bind(body.lease_token).bind(state).bind(json!(body.outcome)).execute(&s.pool).await.map_err(failure)?;
     if changed.rows_affected() != 1 {
         return Err(failure("result fenced"));

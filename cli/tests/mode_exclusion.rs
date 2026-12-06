@@ -236,7 +236,13 @@ fn transition_lock_blocks_both_login_and_startup() {
     fs::create_dir_all(&directory).unwrap();
     let lock = File::create(directory.join("mode.lock")).unwrap();
     lock.lock().unwrap();
-    for args in [vec!["login"], vec!["server", "start"]] {
+    // Loopback developer logins intentionally bypass the production mode lock.
+    let login = if cfg!(feature = "development-server") {
+        vec!["--server-url", "https://login.example.invalid", "login"]
+    } else {
+        vec!["login"]
+    };
+    for args in [login, vec!["server", "start"]] {
         let output = magic(home.path()).args(args).output().unwrap();
         assert!(!output.status.success());
         assert!(String::from_utf8_lossy(&output.stderr).contains("in progress"));
@@ -315,6 +321,14 @@ fn standalone_provider_workflow_uses_the_selected_deployment_without_local_flags
         SandboxOperation::ExecBounded,
         SandboxOperation::Terminate,
     ]);
+    capabilities.computer_offerings = vec![magicmtn_sdk::computer::ComputerOffering {
+        id: "basic".into(),
+        os: Default::default(),
+        ram_mib: 1024,
+        vcpu: 1,
+        min_disk_gib: 5,
+        max_disk_gib: 100,
+    }];
     capabilities.setup = Some(SetupSpec {
         options: Default::default(),
     });
@@ -340,7 +354,7 @@ while IFS= read -r frame; do
  case "$frame" in
   *provider_configure*) reply "$id" '{"kind":"configured_connection","value":{"account":"account-fixture","configuration":{"MAGICMTN_FIXTURE_APP_ID":"app-fixture"}}}' ;;
   *sandbox_prepare_image*) printf 'prepare\n' >> '__CALLS__'; reply "$id" '__PREPARED__' ;;
-  *sandbox_create*) reply "$id" '{"kind":"sandbox","value":{"provider_id":"fixture-sandbox","status":"running","create_time_ms":null,"metadata":null}}' ;;
+  *computer_create*'"disk_gib":10'*) reply "$id" '{"kind":"sandbox","value":{"provider_id":"fixture-sandbox","status":"running","create_time_ms":null,"metadata":null}}' ;;
   *sandbox_status*) reply "$id" '{"kind":"sandbox_status","value":"running"}' ;;
   *sandbox_exec_bounded*) reply "$id" '{"kind":"exec","value":{"stdout":"hello","stderr":"","exit_code":0,"elapsed_ms":1,"timed_out":false,"truncated":false}}' ;;
   *sandbox_terminate*) reply "$id" '{"kind":"done"}' ;;
@@ -385,7 +399,6 @@ done
         );
         String::from_utf8(output.stdout).unwrap()
     };
-    run(&["provider", "install", "--file", path.to_str().unwrap()]);
     let mut server = Server(
         magic(home.path())
             .args([
@@ -411,6 +424,7 @@ done
         assert!(Instant::now() < deadline, "server startup timed out");
         std::thread::sleep(Duration::from_millis(25));
     }
+    run(&["provider", "install", "--file", path.to_str().unwrap()]);
     let credentials = home.path().join("credentials.json");
     fs::write(&credentials, r#"{"TOKEN":"fixture"}"#).unwrap();
     run(&[

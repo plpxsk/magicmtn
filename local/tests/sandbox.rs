@@ -28,7 +28,10 @@ for line in sys.stdin:
     with open({events},'a') as output:
         output.write(operation+'\n')
     if operation=='describe':
-        result={{'kind':'description','value':{{'manifest_version':1,'provider_version':'0.1.0','capabilities':{{'inference_tasks':[],'sandbox_operations':['create','status','ssh','exec_bounded','terminate'],'editable_surfaces':[],'observe':False,'evaluate':False,'deploy':False}}}}}}
+        result={{'kind':'description','value':{{'manifest_version':1,'provider_version':'0.1.0','capabilities':{{'computer_offerings':[{{"id":"adjustable","os":"linux","ram_mib":1024,"vcpu":1,"min_disk_gib":1,"max_disk_gib":100}}],'inference_tasks':[],'sandbox_operations':['create','status','ssh','exec_bounded','terminate'],'editable_surfaces':[],'observe':False,'evaluate':False,'deploy':False}}}}}}
+    elif operation=='computer_create':
+        allocation=request['operation']['arguments']['allocation']
+        result={{'kind':'sandbox','value':{{'provider_id':'selected','metadata':{{'received':allocation}}}}}}
     elif operation=='sandbox_create':
         result={{'kind':'sandbox','value':{{'provider_id':'test-container','status':'running','create_time_ms':1,'metadata':{{}}}}}}
     elif operation=='sandbox_status':
@@ -50,7 +53,7 @@ for line in sys.stdin:
             "os":std::env::consts::OS,"arch":std::env::consts::ARCH,
             "sha256":hex::encode(ring::digest::digest(&ring::digest::SHA256,code.as_bytes()).as_ref())},
         "manifest":{"manifest_version":1,"provider_version":"0.1.0", "capabilities":{
-            "inference_tasks":[],"sandbox_operations":["create","status","ssh","exec_bounded","terminate"],
+            "computer_offerings":[{"id":"adjustable","os":"linux","ram_mib":1024,"vcpu":1,"min_disk_gib":1,"max_disk_gib":100}],"inference_tasks":[],"sandbox_operations":["create","status","ssh","exec_bounded","terminate"],
             "editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false}},
         "active":true,"executable":script,
     }))?;
@@ -738,6 +741,7 @@ async fn prepared_image_evidence_survives_provider_create_and_database_reopen() 
             registry: registry.clone(),
         },
         Create {
+            filters: None,
             template: "image:alpine:3.24.1".into(),
             provider: "e2b".into(),
             connection_id: Some(binding.connection_id),
@@ -763,6 +767,49 @@ async fn prepared_image_evidence_survives_provider_create_and_database_reopen() 
     assert_eq!(
         reopened.get(id).await?.unwrap()["metadata"]["_magicmtn_prepared_resource"],
         "verified-template"
+    );
+    registry.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn filtered_create_uses_refreshed_offerings_and_replays_the_allocation() -> anyhow::Result<()>
+{
+    let directory = tempfile::tempdir()?;
+    let db = Database::open(&directory.path().join("db")).await?;
+    let registry = provider(directory.path())?;
+    let app = router(
+        Store::Sqlite(db.clone()),
+        registry.clone(),
+        TOKEN.into(),
+        60,
+    );
+    let body = json!({"filters":{}, "template":"image:test", "idempotency_key":Uuid::new_v4()});
+    assert_eq!(
+        request(&app, "POST", "/v1/sandboxes", body.clone())
+            .await?
+            .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    db.bootstrap(&registry).await?;
+    let (status, record) = request(&app, "POST", "/v1/sandboxes", body.clone()).await?;
+    assert_eq!(status, StatusCode::OK, "{record}");
+    assert_eq!(
+        record["metadata"]["received"],
+        json!({"offering_id":"adjustable","disk_gib":10})
+    );
+    let mut other = body.clone();
+    other["filters"]["disk"] = json!(20);
+    assert_eq!(
+        request(&app, "POST", "/v1/sandboxes", other).await?.0,
+        StatusCode::BAD_REQUEST
+    );
+    sqlx::query("UPDATE provider_connections SET status='disabled'")
+        .execute(&db.pool)
+        .await?;
+    assert_eq!(
+        request(&app, "POST", "/v1/sandboxes", body).await?.0,
+        StatusCode::OK
     );
     registry.shutdown().await;
     Ok(())

@@ -314,6 +314,23 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
     ));
     let image_routes = images::router(database.clone(), registry.clone());
     let pi = pi::Service::new(database.clone(), registry.clone(), options.ttl_seconds);
+    let refresh = {
+        let db = database.clone();
+        let registry = registry.clone();
+        post(move || async move {
+            db.bootstrap_with_configuration(&registry, &overrides)
+                .await
+                .map_err(|e| {
+                    tracing::error!(%e, "provider catalog refresh failed");
+                    StatusCode::INTERNAL_SERVER_ERROR
+                })?;
+            Ok::<_, StatusCode>(Json(json!({"status":"refreshed"})))
+        })
+        .layer(middleware::from_fn_with_state(
+            Arc::new(info.token.clone()),
+            authenticate,
+        ))
+    };
     let api_stop = stop.clone();
     let app = router(
         store.clone(),
@@ -325,6 +342,7 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
         Arc::new(info.token.clone()),
         authenticate,
     )))
+    .route("/v1/providers/refresh", refresh)
     .merge(credential_routes)
     .merge(image_routes.layer(middleware::from_fn_with_state(
         Arc::new(info.token.clone()),

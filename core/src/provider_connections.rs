@@ -1211,7 +1211,7 @@ pub(crate) async fn dispatch_with_image(
         None
     };
     let kind = match &operation {
-        Operation::SandboxCreate { .. } => Some("sandbox"),
+        Operation::SandboxCreate { .. } | Operation::ComputerCreate { .. } => Some("sandbox"),
         Operation::InferenceDeploymentCreate { .. } => Some("inference"),
         _ => None,
     };
@@ -1254,7 +1254,7 @@ fn prepared_image_configuration(
         "prepared image does not match binding"
     );
     ensure!(
-        matches!(operation, Operation::SandboxCreate { template, .. }
+        matches!(operation, Operation::SandboxCreate { template, .. } | Operation::ComputerCreate { template, .. }
         if template.strip_prefix("image:").and_then(|s| s.split_once('|')).map_or(
             template.strip_prefix("image:"), |(reference, _)| Some(reference)) == Some(image.reference.as_str())),
         "prepared image does not match request"
