@@ -97,6 +97,16 @@ pub trait SandboxPolicy: Send + Sync {
     > {
         Box::pin(async { Ok(None) })
     }
+    /// Verify the final image before recording a new launch or dispatching a provider.
+    fn validate_launch_image<'a>(
+        &'a self,
+        _pool: &'a PgPool,
+        _binding: &'a crate::provider_connections::Binding,
+        _id: Uuid,
+        _image: Option<&'a crate::provider_connections::PreparedImage>,
+    ) -> PolicyFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
     fn authorize<'a>(
         &'a self,
         _pool: &'a PgPool,
@@ -538,6 +548,15 @@ pub async fn create_record_with_election(
             return Err(invalid("prepared image does not match sandbox binding"));
         }
         metadata["_magicmtn_prepared_resource"] = json!(image.resource);
+    }
+    match &s.store {
+        Store::Postgres(pool) => {
+            policy
+                .validate_launch_image(pool, &binding, id, prepared.as_ref())
+                .await?
+        }
+        #[cfg(feature = "sqlite")]
+        Store::Sqlite(_) => {}
     }
     let user = policy.user_id();
     let ttl_seconds = policy.ttl_seconds(&binding.pin.name)?;
