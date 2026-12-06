@@ -48,7 +48,18 @@ pub struct ExecResult {
     pub truncated: bool,
 }
 
+pub mod computer;
+
 pub trait SandboxBackend {
+    /// Provision the advertised offering at the selected disk size.
+    fn create_computer<'a>(
+        &'a self,
+        _template: &'a str,
+        _ttl_seconds: u32,
+        _allocation: &'a computer::ComputerAllocation,
+    ) -> BoxFuture<'a, ProviderSandbox> {
+        Box::pin(async { anyhow::bail!("computer offering is unsupported") })
+    }
     /// Materialize and validate an image for this provider's sandbox platform.
     fn prepare_image<'a>(
         &'a self,

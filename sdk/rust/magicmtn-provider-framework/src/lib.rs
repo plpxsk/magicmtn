@@ -307,6 +307,14 @@ pub async fn run_sandbox(
                     .prepare_image(&images)
                     .await
                     .map(Value::PreparedImage),
+                Operation::ComputerCreate {
+                    template,
+                    ttl_seconds,
+                    allocation,
+                } => backend
+                    .create_computer(&template, ttl_seconds, &allocation)
+                    .await
+                    .map(Value::Sandbox),
                 Operation::SandboxCreate {
                     template,
                     ttl_seconds,
@@ -394,6 +402,14 @@ pub async fn run_sandbox_with_inference(
                     .prepare_image(&images)
                     .await
                     .map(Value::PreparedImage),
+                Operation::ComputerCreate {
+                    template,
+                    ttl_seconds,
+                    allocation,
+                } => backend
+                    .create_computer(&template, ttl_seconds, &allocation)
+                    .await
+                    .map(Value::Sandbox),
                 Operation::SandboxCreate {
                     template,
                     ttl_seconds,

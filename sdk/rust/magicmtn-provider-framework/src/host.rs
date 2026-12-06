@@ -441,6 +441,23 @@ fn validate_manifest(protocol: u32, manifest: &ProviderManifest) -> Result<()> {
         manifest.credential.is_some() == is_credential_protocol(protocol),
         "provider credential protocol mismatch"
     );
+    let mut ids = std::collections::BTreeSet::new();
+    for offer in &manifest.capabilities.computer_offerings {
+        ensure!(
+            manifest
+                .capabilities
+                .sandbox_operations
+                .contains(&magicmtn_sdk::plugin::SandboxOperation::Create)
+                && !offer.id.is_empty()
+                && offer.id.len() <= 128
+                && ids.insert(&offer.id)
+                && offer.vcpu > 0
+                && offer.ram_mib > 0
+                && offer.min_disk_gib > 0
+                && offer.max_disk_gib >= offer.min_disk_gib,
+            "invalid computer offering"
+        );
+    }
     if let Some(setup) = &manifest.capabilities.setup {
         ensure!(
             manifest.credential.is_some(),
