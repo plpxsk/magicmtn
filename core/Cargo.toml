@@ -34,6 +34,8 @@ zeroize = "1.8"
 
 
 [features]
+# Database-backed integration tests; requires DATABASE_URL with database creation rights.
+postgres-tests = []
 default = []
 provider-credentials-vault = ["dep:reqwest"]
 provider-credentials-aws = ["dep:aws-sdk-secretsmanager"]
