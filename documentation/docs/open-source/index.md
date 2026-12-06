@@ -18,7 +18,7 @@ Open [http://localhost:1900](http://localhost:1900) and sign in with the dashboa
 
 Providers connect your installation to compute and inference services. You can use a local runtime such as Apple Container or Firecracker, or a provider such as Modal with your own account.
 
-[Install a provider](../providers.md), then follow its setup instructions in the [Registry](https://magicmtn.ai/registry). Use [provider configuration](../cli-reference/provider.md) to save credentials and prepare the connection for your installation.
+[Install a provider](../providers.md), then follow its setup instructions in the [Registry](https://magicmtn.ai/registry). Use the [provider credential broker](./security.md#provider-credential-broker) to save credentials and prepare the connection for your installation.
 
 ## Run on an internal host
 

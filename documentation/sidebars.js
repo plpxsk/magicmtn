@@ -99,6 +99,7 @@ module.exports = {
     },
     "web-ui",
     "providers",
+    "open-source/security",
     {
       "type": "category",
       "label": "Coding agents",
