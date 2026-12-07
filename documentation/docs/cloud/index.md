@@ -10,6 +10,8 @@ MagicMtn Cloud provisions and automatically scales cloud compute for your agents
 
 ## Launch a cloud sandbox
 
+[Connect your coding agent to MagicMtn MCP](../magicmtn-mcp.md) to let it create a computer, run commands, and retrieve files.
+
 [Create a standalone sandbox](../cli-reference/computer.md#new) from the CLI or start one from your coding harness. For inference, choose a model from the <AppLink href="/models">managed model catalog</AppLink> or [use your own provider or model subscription](../faq.md#can-i-use-my-own-inference-provider-or-model-subscription).
 
 ## Connect tools with managed MCP

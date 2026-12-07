@@ -44,6 +44,7 @@ const config = {
       items: [
         {type: 'docSidebar', sidebarId: 'home', label: 'Home', position: 'left'},
         {type: 'docSidebar', sidebarId: 'cloud', label: 'MagicMtn Cloud', position: 'left'},
+        {type: 'doc', docId: 'magicmtn-mcp', label: 'MagicMtn MCP', position: 'left'},
         {type: 'docSidebar', sidebarId: 'openSource', label: 'Open Source', position: 'left'},
         {type: 'docSidebar', sidebarId: 'cli', label: 'CLI', position: 'left'},
       ],

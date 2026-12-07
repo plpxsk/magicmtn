@@ -1,5 +1,5 @@
 ---
-title: MCP
+title: MCP Catalog
 ---
 
 import AppLink from '@site/src/components/AppLink';
