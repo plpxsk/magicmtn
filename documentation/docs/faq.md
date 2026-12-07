@@ -19,6 +19,10 @@ MagicMtn provides inference, routing, and sandboxed compute for agents. [MagicMt
 
 Start long-running agent sessions from a coding harness such as [Pi](./coding-agents/pi.md) or [OpenCode](./coding-agents/opencode.md), or from [Slack](./integrations/slack.md). You can also [create standalone sandboxes](./cli-reference/computer.md), [define custom machine templates](./templates.md), and [connect MCP tools](./mcp.md) for your agents.
 
+### Can my coding agent start its own cloud computers?
+
+Yes. [Add MagicMtn MCP to your agent](./magicmtn-mcp.md#add-to-your-agent), then ask it to run your tests on a fresh Linux computer. It can also split work across several computers and bring back the results.
+
 ### Is MagicMtn for me or my team?
 
 Both. You can start on your own or create an organization and invite teammates from <AppLink href="/members">Members</AppLink>. Your team uses a shared credit balance with no per-seat charges.
