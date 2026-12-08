@@ -73,7 +73,7 @@ const LOGOS = [
 ];
 // END GENERATED BRAND ART
 
-const WELCOME = "Atop the MagicMtn sandbox, do your most ambitious work";
+const WELCOME = "Hillclimb to the top";
 
 export function providerLabel(provider) {
   return ({ aws: "AWS Bedrock", gcp: "Vertex AI", google: "Vertex AI", vertex: "Vertex AI", "vertex-ai": "Vertex AI", anthropic: "Anthropic", openai: "OpenAI", ollama: "Ollama", modal: "Modal", fireworks: "Fireworks", baseten: "Baseten" })[provider] || provider;

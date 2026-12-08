@@ -100,7 +100,7 @@ test("sandbox welcome renders only the faint dotted logo above the editor", (t) 
     const copy = rendered.slice(rendered.findLastIndex(hasDots) + 1)
       .filter((line) => line.trim());
     assert.deepEqual(copy, []);
-    assert.doesNotMatch(rendered.join("\n"), /Atop the MagicMtn sandbox/);
+    assert.doesNotMatch(rendered.join("\n"), /Hillclimb to the top/);
     for (const entry of [base, ...copy]) {
       const line = entry.trimEnd();
       const left = line.length - line.trimStart().length;
@@ -242,7 +242,7 @@ for (const [name, data] of [
     const after = f.widgets.get("magicmtn-welcome").render(80);
     assert.ok(before.length > after.length);
     assert.deepEqual(after, []);
-    assert.doesNotMatch(f.editor().render(80).join("\n"), /Atop the MagicMtn sandbox/);
+    assert.doesNotMatch(f.editor().render(80).join("\n"), /Hillclimb to the top/);
     assert.equal(f.subscriptions(), 0);
     assert.deepEqual(f.input, [data]);
     assert.equal(f.statuses.get("magicmtn"), status);
@@ -289,9 +289,9 @@ test("dim input placeholder is visual only, retains the cursor, and fits narrow 
   const f = fixture(t);
   const editor = f.editor();
   const rendered = editor.render(80);
-  assert.match(rendered[1], /\x1b\[90mAtop the MagicMtn sandbox, do your most ambitious work\x1b\[39m/);
+  assert.match(rendered[1], /\x1b\[90mHillclimb to the top\x1b\[39m/);
   assert.ok(rendered[1].includes(CURSOR_MARKER));
-  assert.ok(rendered[1].includes(`${renderFakeCursor(" ")}\x1b[90mAtop`));
+  assert.ok(rendered[1].includes(`${renderFakeCursor(" ")}\x1b[90mHillclimb`));
   assert.equal(editor.getText(), "");
   for (const width of [1, 10, 40, 80, 200]) {
     assert.ok(editor.render(width).every((line) => visibleWidth(line) <= width));
@@ -302,13 +302,13 @@ test("dim input placeholder is visual only, retains the cursor, and fits narrow 
   editor.onSubmit = (text) => { submitted = text; };
   f.send("\r");
   assert.equal(submitted, "hi");
-  assert.doesNotMatch(editor.render(80).join("\n"), /Atop the MagicMtn sandbox/);
+  assert.doesNotMatch(editor.render(80).join("\n"), /Hillclimb to the top/);
 });
 
 test("prefilled input is preserved without a placeholder overlay", (t) => {
   const f = fixture(t, { initialText: "Existing draft" });
   assert.equal(f.editor().getText(), "Existing draft");
-  assert.doesNotMatch(f.editor().render(80).join("\n"), /Atop the MagicMtn sandbox/);
+  assert.doesNotMatch(f.editor().render(80).join("\n"), /Hillclimb to the top/);
 });
 
 test("placeholder composes with a custom editor and restores its factory on shutdown", (t) => {
@@ -319,7 +319,7 @@ test("placeholder composes with a custom editor and restores its factory on shut
     return editor;
   };
   const f = fixture(t, { previousEditor });
-  assert.match(f.editor().render(80).join("\n"), /Atop the MagicMtn sandbox/);
+  assert.match(f.editor().render(80).join("\n"), /Hillclimb to the top/);
   f.send("\x03");
   assert.equal(actions, 1);
   f.emit("session_shutdown");
