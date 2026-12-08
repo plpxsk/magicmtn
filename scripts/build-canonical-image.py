@@ -67,6 +67,33 @@ test "$(cd /workspace && pwd -P)" = /computer
 test -w "$HOME"
 python -c 'import ssl, sqlite3, venv; print("Python", __import__("sys").version.split()[0])'
 python -m pip --version
+curl --version
+printf '{"tools":["curl","jq"]}\n' | jq -e '.tools | index("jq") != null'
+(
+    postgres_tmp=$(mktemp -d)
+    trap 'pg_ctl -D "$postgres_tmp/data" -m fast -w stop > /dev/null 2>&1 || true; rm -rf "$postgres_tmp"' EXIT
+    initdb -D "$postgres_tmp/data" --no-locale --encoding=UTF8 --auth-local=trust --auth-host=reject
+    pg_ctl -D "$postgres_tmp/data" -l "$postgres_tmp/server.log" -o "-h '' -k $postgres_tmp" -w start
+    pg_isready -h "$postgres_tmp" -U sandbox
+    createdb -h "$postgres_tmp" -U sandbox canonical_smoke
+    psql -X -v ON_ERROR_STOP=1 -h "$postgres_tmp" -U sandbox -d canonical_smoke -c 'CREATE TABLE smoke (value integer); INSERT INTO smoke VALUES (42)'
+    pg_dump -h "$postgres_tmp" -U sandbox -Fc -f "$postgres_tmp/backup.dump" canonical_smoke
+    createdb -h "$postgres_tmp" -U sandbox canonical_restore
+    pg_restore --exit-on-error -h "$postgres_tmp" -U sandbox -d canonical_restore "$postgres_tmp/backup.dump"
+    test "$(psql -X -v ON_ERROR_STOP=1 -h "$postgres_tmp" -U sandbox -d canonical_restore -Atc 'SELECT value FROM smoke')" = 42
+)
+python - <<'PY'
+import httpx
+from bs4 import BeautifulSoup
+
+transport = httpx.MockTransport(lambda request: httpx.Response(200, text='<a href="/tools">Tools</a>'))
+with httpx.Client(transport=transport) as client:
+    response = client.get('https://example.test')
+    response.raise_for_status()
+    link = BeautifulSoup(response.text, 'html.parser').find('a')
+    assert link['href'] == '/tools'
+    assert link.get_text() == 'Tools'
+PY
 node --version
 ldd "$(command -v node)" > /tmp/node-libraries.txt
 grep -q 'libcrypto\.so\.3 =>' /tmp/node-libraries.txt
