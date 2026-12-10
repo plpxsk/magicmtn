@@ -72,6 +72,8 @@ Ask Pi to work in its isolated workspace:
 
 > Create a Python script in /computer that prints the first 20 Fibonacci numbers, run it, and show me the output.
 
+To go further, [run an isolated test suite](isolated-test-suite.md) for a project in the same workspace.
+
 ## Disconnect and resume
 
 Press **Ctrl+]** to disconnect while Pi keeps running. Open Pi again, run `/magic view`, select the computer, and choose **Resume** to return to the same workspace and conversation.
