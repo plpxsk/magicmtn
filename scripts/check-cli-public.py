@@ -55,7 +55,8 @@ def main():
         environment = {key: value for key, value in os.environ.items()
                        if key in ("PATH", "TMPDIR", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR")}
         environment.update(HOME=str(home), MAGIC_INSTALL_DIR=str(install),
-                           MAGICMTN_CONFIG_DIRECTORY=str(root / "configuration"))
+                           MAGICMTN_CONFIG_DIRECTORY=str(root / "configuration"),
+                           MAGIC_NO_INSTALL_ANALYTICS="1")
         installer = root / "install.sh"
         installer.write_bytes(download("https://magicmtn.ai/install.sh"))
         run("sh", str(installer), "--no-modify-shell", environment=environment)
