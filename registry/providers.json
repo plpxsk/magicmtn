@@ -26,6 +26,15 @@
       ]
     },
     {
+      "name": "google",
+      "description": "Run Google Cloud chat inference and isolated GKE microVM sandboxes.",
+      "platforms": [
+        "macos-aarch64",
+        "linux-x86_64",
+        "linux-aarch64"
+      ]
+    },
+    {
       "name": "nvx",
       "description": "Run bounded commands in local Linux microVM sandboxes with Microsoft NVX.",
       "platforms": [

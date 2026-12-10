@@ -28,6 +28,7 @@ class LinuxPackageTests(unittest.TestCase):
                         containerfile = (context / 'Containerfile').read_text()
                         runtime = {
                             'aws': ['aws_bridge.py', 'nitro_eks.py'],
+                            'google': ['sandbox/agent.py', 'sandbox/idle.py'],
                             'modal': ['modal_bridge.py'],
                         }.get(name, ['runtime.py'])
                         for filename in runtime:

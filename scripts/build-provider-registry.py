@@ -16,9 +16,14 @@ SOURCES = ROOT.parent
 OUT = ROOT / 'dist/registry/packages'
 
 
+def provider_source(name):
+    directory = 'provider-gcp' if name == 'google' else f'provider-{name}'
+    return SOURCES / directory
+
+
 def package(name, version, os_name, arch, executable, license_path, protocol_version=1):
     runtime = None
-    runtime_builder = SOURCES / f'provider-{name}' / 'scripts/build-runtime.py'
+    runtime_builder = provider_source(name) / 'scripts/build-runtime.py'
     if runtime_builder.exists():
         runtime_output = ROOT / 'dist/registry/runtimes' / f'{name}-{version}-{os_name}-{arch}'
         subprocess.run(['python3', str(runtime_builder), '--platform', f'{os_name}-{arch}', '--output', str(runtime_output)], check=True)
@@ -43,7 +48,7 @@ def package(name, version, os_name, arch, executable, license_path, protocol_ver
 
 
 def build_linux(name, arches):
-    provider = SOURCES / f'provider-{name}'
+    provider = provider_source(name)
     metadata = tomllib.loads((provider / 'Cargo.toml').read_text())['package']
     version = metadata['version']
     protocol = metadata.get('metadata', {}).get('magicmtn', {}).get('protocol-version', 1)
@@ -89,16 +94,16 @@ FROM scratch
 def main():
     toolchain = tomllib.loads((ROOT / 'rust-toolchain.toml').read_text())['toolchain']['channel']
     cargo_build = ['cargo', f'+{toolchain}', 'build', '--release', '--locked']
-    for name in ['aws', 'apple-container', 'microsoft-mxc', 'modal', 'ollama']:
+    for name in ['aws', 'apple-container', 'google', 'microsoft-mxc', 'modal', 'ollama']:
         executable = f'magicmtn-provider-{name}'
-        provider = SOURCES / f'provider-{name}'
+        provider = provider_source(name)
         subprocess.run(cargo_build, cwd=provider, check=True)
         metadata = tomllib.loads((provider / 'Cargo.toml').read_text())['package']
         version = metadata['version']
         protocol = metadata.get('metadata', {}).get('magicmtn', {}).get('protocol-version', 1)
         package(name, version, 'macos', 'aarch64', provider / 'target/release' / executable,
                 provider / 'LICENSE', protocol)
-        if name in ('aws', 'modal'):
+        if name in ('aws', 'google', 'modal'):
             build_linux(name, ['x86_64', 'aarch64'])
     build_linux('firecracker', ['x86_64', 'aarch64'])
     build_linux('nvx', ['x86_64'])
