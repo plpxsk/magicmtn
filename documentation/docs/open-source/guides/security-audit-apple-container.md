@@ -26,13 +26,13 @@ This example uses this prompt:
 Clone https://github.com/pytoolz/toolz.git into /computer/toolz and read its project instructions. Briefly review production code and CI workflows for major security issues. Save findings under 250 words to /computer/security-findings.md, with the commit, scope, file paths and line numbers, and recommended actions. Distinguish confirmed issues from intentional API behavior. Do not install tools, run scanners, or modify source or tests.
 ```
 
-For Toolz commit `451af60`, Pi reports this summary:
+For Toolz commit `451af60`, the audit returned:
 
 ```text
 Confirmed major vulnerabilities: None.
 ```
 
-The review also described intentional callable-dispatch behavior and recommended keeping CI actions pinned. Use the findings to guide further investigation.
+Other minor findings may exist, depending on the LLM used, the project state, etc.
 
 ## Copy the findings to your computer
 
