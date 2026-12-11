@@ -29,6 +29,20 @@ use uuid::Uuid;
 const WORKING_WINDOW_SECONDS: u64 = 10;
 /// Reads processes, load, memory, and disk from `/proc` inside a computer.
 const PROCESSES: &str = include_str!("../runtime/processes.py");
+/// Runs a base64 script split across arguments, since providers bound each argument to 2 KiB.
+const LAUNCH: &str = "import base64,sys;exec(base64.b64decode(''.join(sys.argv[1:])))";
+
+fn sampler_arguments() -> Vec<String> {
+    let encoded = STANDARD.encode(PROCESSES);
+    let mut args = vec!["-c".to_owned(), LAUNCH.to_owned()];
+    args.extend(
+        encoded
+            .as_bytes()
+            .chunks(1600)
+            .map(|chunk| String::from_utf8(chunk.to_vec()).unwrap()),
+    );
+    args
+}
 
 pub(crate) fn router(database: Database, registry: Registry, password: &str) -> Router {
     let authorization = format!("Basic {}", STANDARD.encode(format!("magic:{password}")));
@@ -251,7 +265,7 @@ async fn computer_processes(
         Operation::SandboxExecBounded {
             sandbox,
             command: "python3".into(),
-            args: vec!["-c".into(), PROCESSES.into()],
+            args: sampler_arguments(),
             timeout_ms: 10_000,
             // Providers cap bounded output at 16 KiB; the sampler stays well below.
             max_output_bytes: 16_384,
@@ -375,9 +389,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn process_sampler_fits_one_provider_argument() {
-        // Providers bound each bounded-exec argument to 2 KiB.
-        assert!(PROCESSES.len() <= 2048, "{}", PROCESSES.len());
+    fn process_sampler_fits_provider_arguments() {
+        // Providers bound bounded exec to 32 arguments of 2 KiB each.
+        let args = sampler_arguments();
+        assert!(args.len() <= 32, "{}", args.len());
+        assert!(args.iter().all(|arg| arg.len() <= 2048));
     }
 
     #[test]
