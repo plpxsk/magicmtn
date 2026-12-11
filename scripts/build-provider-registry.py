@@ -50,6 +50,7 @@ def build_linux(name, arches):
     provider = provider_source(name)
     metadata = tomllib.loads((provider / 'Cargo.toml').read_text())['package']
     version = metadata['version']
+    executable = metadata['name']
     protocol = metadata.get('metadata', {}).get('magicmtn', {}).get('protocol-version', 1)
     with tempfile.TemporaryDirectory(prefix='magic-registry-build-') as temporary:
         context = Path(temporary)
@@ -65,7 +66,7 @@ def build_linux(name, arches):
         targets = [f'{arch}-unknown-linux-musl' for arch in arches]
         target_options = ' '.join(f'--target {target}' for target in targets)
         exports = '\n'.join(
-            f'COPY --from=builder /build/provider/target/{arch}-unknown-linux-musl/release/{metadata['name']} /{name}-{arch}'
+            f'COPY --from=builder /build/provider/target/{arch}-unknown-linux-musl/release/{executable} /{name}-{arch}'
             for arch in arches)
         (context / 'Containerfile').write_text(f'''FROM docker.io/library/rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends python3-venv && rm -rf /var/lib/apt/lists/*
