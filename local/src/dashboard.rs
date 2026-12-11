@@ -397,6 +397,164 @@ mod tests {
         );
     }
 
+    async fn insert_sandbox(database: &Database, record: Value) -> anyhow::Result<()> {
+        sqlx::query("INSERT INTO sandboxes(id,record) VALUES(?,?)")
+            .bind(record["id"].as_str().unwrap_or_default().to_owned())
+            .bind(record)
+            .execute(&database.pool)
+            .await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn computers_show_details_and_running_first() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let database = Database::open(&dir.path().join("local.sqlite3")).await?;
+        sqlx::query("UPDATE workspace_template SET github_repos='[\"octo/repo\"]'")
+            .execute(&database.pool)
+            .await?;
+        let (ended, running, model) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        insert_sandbox(
+            &database,
+            json!({
+                "id": ended, "status": "ended", "template": "base",
+                "shutdown_reason": "sandbox_ttl_expired", "end_time_ms": 1_700_000_000_000_i64,
+                "metadata": {"_magicmtn_connection": {"pin": {"name": "native"}}},
+            }),
+        )
+        .await?;
+        insert_sandbox(
+            &database,
+            json!({
+                "id": running, "status": "running", "template": "base",
+                "ttl_seconds": 3600, "initiator_type": "cli",
+                "expires_at": "2999-01-01T00:00:00Z",
+                "metadata": {"_magicmtn_connection": {"pin": {"name": "native", "version": "1.2.3"}}},
+            }),
+        )
+        .await?;
+        sqlx::query("INSERT INTO sandbox_lifecycle_jobs(sandbox_id,operation,provider_scope,attempts) VALUES(?,'terminate','scope',2)")
+            .bind(ended.to_string())
+            .execute(&database.pool)
+            .await?;
+        sqlx::query("INSERT INTO local_models(id,binding,model) VALUES(?,'{}','{}')")
+            .bind(model.to_string())
+            .execute(&database.pool)
+            .await?;
+        sqlx::query(
+            "INSERT INTO local_pi_sessions(id,model_id,provider,snapshot) VALUES(?,?,'test',?)",
+        )
+        .bind(running.to_string())
+        .bind(model.to_string())
+        .bind(json!({"status": "running", "last_output_at": now()}))
+        .execute(&database.pool)
+        .await?;
+
+        let mut details = computer_details(&database).await.unwrap();
+        let activity = pi_activity(&database).await.unwrap();
+        let first = computer_from(
+            database.get(running).await?.unwrap(),
+            &activity,
+            &mut details,
+        )
+        .unwrap();
+        assert_eq!(first.activity, Some("working"));
+        assert!(first.pi_session);
+        assert_eq!(first.details.provider.as_deref(), Some("native 1.2.3"));
+        assert_eq!(first.details.repositories, ["octo/repo"]);
+        assert!(first.details.expires_in_seconds.unwrap() > 0);
+        let second =
+            computer_from(database.get(ended).await?.unwrap(), &activity, &mut details).unwrap();
+        assert_eq!(second.activity, None);
+        assert_eq!(second.details.provider.as_deref(), Some("native"));
+        assert_eq!(second.details.cleanup_attempts, Some(2));
+        assert!(second.details.ended_at.is_some());
+
+        let Html(list) = computers(State(database.clone())).await.unwrap();
+        assert!(list.find(&running.to_string()) < list.find(&ended.to_string()));
+        let Html(page) = computer(State(database.clone()), Path(running))
+            .await
+            .unwrap();
+        assert!(page.contains(&running.to_string()));
+        assert_eq!(
+            computer(State(database), Path(Uuid::new_v4())).await.err(),
+            Some(StatusCode::NOT_FOUND)
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn processes_require_a_running_capable_computer() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let database = Database::open(&dir.path().join("local.sqlite3")).await?;
+        let registry = Registry::from_releases(vec![])?;
+        let (ended, unbound) = (Uuid::new_v4(), Uuid::new_v4());
+        insert_sandbox(&database, json!({"id": ended, "status": "ended"})).await?;
+        insert_sandbox(
+            &database,
+            json!({"id": unbound, "status": "running", "metadata": {}}),
+        )
+        .await?;
+        let sample = |id| computer_processes(State((database.clone(), registry.clone())), Path(id));
+        assert_eq!(
+            sample(Uuid::new_v4()).await.err(),
+            Some(StatusCode::NOT_FOUND)
+        );
+        assert_eq!(sample(ended).await.err(), Some(StatusCode::CONFLICT));
+        assert_eq!(sample(unbound).await.err(), Some(StatusCode::CONFLICT));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn router_serves_computer_routes() -> anyhow::Result<()> {
+        use tower::ServiceExt;
+        let dir = tempfile::tempdir()?;
+        let database = Database::open(&dir.path().join("local.sqlite3")).await?;
+        let id = Uuid::new_v4();
+        insert_sandbox(&database, json!({"id": id, "status": "ended"})).await?;
+        let app = router(database, Registry::from_releases(vec![])?, "secret");
+        let authorization = format!("Basic {}", STANDARD.encode("magic:secret"));
+        for (path, status) in [
+            (format!("/compute/computers/{id}"), StatusCode::OK),
+            (
+                format!("/compute/computers/{id}/output"),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                format!("/compute/computers/{id}/processes"),
+                StatusCode::CONFLICT,
+            ),
+        ] {
+            let request = Request::builder()
+                .uri(&path)
+                .header(header::AUTHORIZATION, &authorization)
+                .body(axum::body::Body::empty())?;
+            assert_eq!(
+                app.clone().oneshot(request).await?.status(),
+                status,
+                "{path}"
+            );
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn output_rejects_negative_cursor() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let database = Database::open(&dir.path().join("local.sqlite3")).await?;
+        assert_eq!(
+            computer_output(
+                State(database),
+                Path(Uuid::new_v4()),
+                Query(OutputQuery { cursor: -1 })
+            )
+            .await
+            .err(),
+            Some(StatusCode::BAD_REQUEST)
+        );
+        Ok(())
+    }
+
     #[tokio::test]
     async fn output_streams_from_cursor_without_attaching() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;

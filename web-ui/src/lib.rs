@@ -158,6 +158,72 @@ mod tests {
         );
         assert_eq!(sentence(""), "");
     }
+
+    fn computer(record: serde_json::Value) -> Computer {
+        serde_json::from_value(record).unwrap()
+    }
+
+    #[test]
+    fn computer_describes_its_lifecycle() {
+        let mut running = computer(serde_json::json!({
+            "id": "a", "status": "running", "ttl_seconds": 7200,
+            "initiator_type": "cli", "failure_reason": "provider_unavailable",
+        }));
+        running.details.expires_in_seconds = Some(3600);
+        assert_eq!(running.expires_in().as_deref(), Some("1h"));
+        assert_eq!(running.time_limit().as_deref(), Some("2h"));
+        assert_eq!(running.created_by().as_deref(), Some("CLI"));
+        assert_eq!(running.failure().as_deref(), Some("Provider unavailable"));
+        assert_eq!(running.end_reason(), None);
+        running.details.expires_in_seconds = Some(-5);
+        assert_eq!(running.expires_in(), None);
+
+        for (reason, text) in [
+            ("user_requested", "Terminated"),
+            ("sandbox_terminated", "Terminated"),
+            ("sandbox_ttl_expired", "Time limit reached"),
+            ("runtime_missing", "No longer found on its provider"),
+            ("provider_lost", "Provider lost"),
+        ] {
+            let ended = computer(serde_json::json!({
+                "id": "b", "status": "ended", "shutdown_reason": reason,
+                "ttl_seconds": 0, "initiator_type": "chat_session",
+            }));
+            assert_eq!(ended.end_reason().as_deref(), Some(text));
+            assert_eq!(ended.time_limit(), None);
+            assert_eq!(ended.expires_in(), None);
+            assert_eq!(ended.created_by().as_deref(), Some("Chat session"));
+        }
+    }
+
+    #[test]
+    fn computer_page_renders_details() {
+        let mut ended = computer(serde_json::json!({
+            "id": "c", "status": "ended", "template": "base", "notes": "hi",
+            "ttl_seconds": 60, "shutdown_reason": "user_requested",
+            "failure_reason": "boom", "runtime_state": "gone",
+            "runtime_checked_at": "2026-01-01T00:00:00Z", "initiator_type": "cli",
+        }));
+        ended.details = ComputerDetails {
+            expires_in_seconds: Some(10),
+            ended_at: Some("2026-01-01T00:00:00Z".into()),
+            provider: Some("native 1.0.0".into()),
+            cleanup_attempts: Some(1),
+            repositories: vec!["octo/repo".into()],
+        };
+        let page = ComputerPage { computer: ended }.render().unwrap();
+        assert!(page.contains("native 1.0.0"));
+        assert!(page.contains("octo/repo"));
+        let mut running = computer(serde_json::json!({"id": "d", "status": "running"}));
+        running.activity = Some("working");
+        running.pi_session = true;
+        let list = Computers {
+            computers: vec![running],
+        }
+        .render()
+        .unwrap();
+        assert!(list.contains("d"));
+    }
 }
 
 #[derive(Template)]
