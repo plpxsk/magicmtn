@@ -28,7 +28,7 @@ class LinuxPackageTests(unittest.TestCase):
                         containerfile = (context / 'Containerfile').read_text()
                         runtime = {
                             'aws': ['aws_bridge.py', 'nitro_eks.py'],
-                            'google': ['sandbox/agent.py', 'sandbox/idle.py'],
+                            'gcp': ['sandbox/agent.py', 'sandbox/idle.py'],
                             'modal': ['modal_bridge.py'],
                         }.get(name, ['runtime.py'])
                         for filename in runtime:
@@ -37,7 +37,8 @@ class LinuxPackageTests(unittest.TestCase):
                         self.assertEqual(containerfile.count('COPY --from=builder'), len(arches))
                         for arch in arches:
                             self.assertIn(f'--target {arch}-unknown-linux-musl', containerfile)
-                            self.assertIn(f'/magicmtn-provider-{name} /{name}-{arch}', containerfile)
+                            executable = 'magicmtn-provider-google' if name == 'gcp' else f'magicmtn-provider-{name}'
+                            self.assertIn(f'/{executable} /{name}-{arch}', containerfile)
                     return None
                 with patch.object(builder.subprocess, 'run', side_effect=run), \
                         patch.object(builder.subprocess, 'check_output', return_value='container-id\n') as create, \

@@ -26,7 +26,7 @@
       ]
     },
     {
-      "name": "google",
+      "name": "gcp",
       "description": "Run Google Cloud chat inference and isolated GKE microVM sandboxes.",
       "platforms": [
         "macos-aarch64",
