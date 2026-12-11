@@ -138,20 +138,22 @@ async fn computer_details(
     .map_err(internal)?;
     Ok(rows
         .into_iter()
-        .map(|(id, expires_in, ended_at, name, version, attempts, repos)| {
-            let provider = name.map(|name| match version {
-                Some(version) => format!("{name} {version}"),
-                None => name,
-            });
-            let details = ComputerDetails {
-                expires_in_seconds: expires_in,
-                ended_at,
-                provider,
-                cleanup_attempts: attempts,
-                repositories: repos.map(|repos| repos.0).unwrap_or_default(),
-            };
-            (id, details)
-        })
+        .map(
+            |(id, expires_in, ended_at, name, version, attempts, repos)| {
+                let provider = name.map(|name| match version {
+                    Some(version) => format!("{name} {version}"),
+                    None => name,
+                });
+                let details = ComputerDetails {
+                    expires_in_seconds: expires_in,
+                    ended_at,
+                    provider,
+                    cleanup_attempts: attempts,
+                    repositories: repos.map(|repos| repos.0).unwrap_or_default(),
+                };
+                (id, details)
+            },
+        )
         .collect())
 }
 
@@ -226,8 +228,9 @@ async fn computer_processes(
     if record["status"] != "running" {
         return Err(StatusCode::CONFLICT);
     }
-    let binding: Binding = serde_json::from_value(record["metadata"]["_magicmtn_connection"].clone())
-        .map_err(|_| StatusCode::CONFLICT)?;
+    let binding: Binding =
+        serde_json::from_value(record["metadata"]["_magicmtn_connection"].clone())
+            .map_err(|_| StatusCode::CONFLICT)?;
     if !binding
         .manifest
         .capabilities
@@ -403,12 +406,14 @@ mod tests {
             .bind(model.to_string())
             .execute(&database.pool)
             .await?;
-        sqlx::query("INSERT INTO local_pi_sessions(id,model_id,provider,snapshot) VALUES(?,?,'test',?)")
-            .bind(id.to_string())
-            .bind(model.to_string())
-            .bind(json!({"status": "running", "last_output_at": now()}))
-            .execute(&database.pool)
-            .await?;
+        sqlx::query(
+            "INSERT INTO local_pi_sessions(id,model_id,provider,snapshot) VALUES(?,?,'test',?)",
+        )
+        .bind(id.to_string())
+        .bind(model.to_string())
+        .bind(json!({"status": "running", "last_output_at": now()}))
+        .execute(&database.pool)
+        .await?;
         for (start, data) in [(0, "hello "), (6, "world")] {
             sqlx::query("INSERT INTO local_pi_output VALUES(?,?,?)")
                 .bind(id.to_string())
@@ -424,11 +429,21 @@ mod tests {
                 Query(OutputQuery { cursor }),
             )
         };
-        let Json(body) = read(3).await.map_err(|status| anyhow::anyhow!("{status}"))?;
-        assert_eq!(STANDARD.decode(body["output"].as_str().unwrap())?, b"lo world");
+        let Json(body) = read(3)
+            .await
+            .map_err(|status| anyhow::anyhow!("{status}"))?;
+        assert_eq!(
+            STANDARD.decode(body["output"].as_str().unwrap())?,
+            b"lo world"
+        );
         assert_eq!(body["cursor"], 11);
-        assert_eq!((body["cols"].as_i64(), body["rows"].as_i64()), (Some(80), Some(24)));
-        let Json(body) = read(11).await.map_err(|status| anyhow::anyhow!("{status}"))?;
+        assert_eq!(
+            (body["cols"].as_i64(), body["rows"].as_i64()),
+            (Some(80), Some(24))
+        );
+        let Json(body) = read(11)
+            .await
+            .map_err(|status| anyhow::anyhow!("{status}"))?;
         assert_eq!(body["output"], "");
         let clients: i64 = sqlx::query_scalar("SELECT count(*) FROM local_pi_clients")
             .fetch_one(&database.pool)

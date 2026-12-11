@@ -97,10 +97,12 @@ impl Computer {
     }
 
     pub fn created_by(&self) -> Option<String> {
-        self.initiator_type.as_deref().map(|initiator| match initiator {
-            "cli" => "CLI".into(),
-            other => sentence(other),
-        })
+        self.initiator_type
+            .as_deref()
+            .map(|initiator| match initiator {
+                "cli" => "CLI".into(),
+                other => sentence(other),
+            })
     }
 }
 
@@ -150,7 +152,10 @@ mod tests {
 
     #[test]
     fn codes_read_as_sentences() {
-        assert_eq!(sentence("provider_status_unsupported"), "Provider status unsupported");
+        assert_eq!(
+            sentence("provider_status_unsupported"),
+            "Provider status unsupported"
+        );
         assert_eq!(sentence(""), "");
     }
 }
