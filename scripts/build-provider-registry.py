@@ -17,8 +17,7 @@ OUT = ROOT / 'dist/registry/packages'
 
 
 def provider_source(name):
-    directory = 'provider-gcp' if name == 'google' else f'provider-{name}'
-    return SOURCES / directory
+    return SOURCES / f'provider-{name}'
 
 
 def package(name, version, os_name, arch, executable, license_path, protocol_version=1):
@@ -66,7 +65,7 @@ def build_linux(name, arches):
         targets = [f'{arch}-unknown-linux-musl' for arch in arches]
         target_options = ' '.join(f'--target {target}' for target in targets)
         exports = '\n'.join(
-            f'COPY --from=builder /build/provider/target/{arch}-unknown-linux-musl/release/magicmtn-provider-{name} /{name}-{arch}'
+            f'COPY --from=builder /build/provider/target/{arch}-unknown-linux-musl/release/{metadata['name']} /{name}-{arch}'
             for arch in arches)
         (context / 'Containerfile').write_text(f'''FROM docker.io/library/rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends python3-venv && rm -rf /var/lib/apt/lists/*
@@ -94,16 +93,16 @@ FROM scratch
 def main():
     toolchain = tomllib.loads((ROOT / 'rust-toolchain.toml').read_text())['toolchain']['channel']
     cargo_build = ['cargo', f'+{toolchain}', 'build', '--release', '--locked']
-    for name in ['aws', 'apple-container', 'google', 'microsoft-mxc', 'modal', 'ollama']:
-        executable = f'magicmtn-provider-{name}'
+    for name in ['aws', 'apple-container', 'gcp', 'microsoft-mxc', 'modal', 'ollama']:
         provider = provider_source(name)
         subprocess.run(cargo_build, cwd=provider, check=True)
         metadata = tomllib.loads((provider / 'Cargo.toml').read_text())['package']
         version = metadata['version']
+        executable = metadata['name']
         protocol = metadata.get('metadata', {}).get('magicmtn', {}).get('protocol-version', 1)
         package(name, version, 'macos', 'aarch64', provider / 'target/release' / executable,
                 provider / 'LICENSE', protocol)
-        if name in ('aws', 'google', 'modal'):
+        if name in ('aws', 'gcp', 'modal'):
             build_linux(name, ['x86_64', 'aarch64'])
     build_linux('firecracker', ['x86_64', 'aarch64'])
     build_linux('nvx', ['x86_64'])
