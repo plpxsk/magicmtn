@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
 use std::fs::{self, File};
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
@@ -22,6 +22,7 @@ use std::sync::{Arc, LazyLock};
 mod dashboard;
 pub mod images;
 mod pi;
+mod production;
 mod provider_credentials;
 mod shell;
 mod templates;
@@ -229,6 +230,14 @@ pub async fn run(options: Options) -> Result<()> {
 }
 
 pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>) -> Result<()> {
+    serve(options, None, ready).await
+}
+
+pub async fn serve(
+    options: Options,
+    auth_config: Option<PathBuf>,
+    ready: impl FnOnce() -> Result<()>,
+) -> Result<()> {
     let limits = magicmtn_provider_framework::host::configuration::Configuration::load(
         options.configuration.as_deref(),
     )?
@@ -250,6 +259,11 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
     );
     let _lock = prepare_directory(&options.directory)?;
     ensure!(std::env::var_os("MAGICMTN_LOCAL_DATABASE_URL").is_none(), "MAGICMTN_LOCAL_DATABASE_URL is set; choose a fresh local directory for SQLite and remove the database URL setting");
+    let marker = options.directory.join("production-auth");
+    ensure!(
+        auth_config.is_some() || !marker.try_exists()?,
+        "this installation requires --auth-config"
+    );
     let path = options.directory.join("magicmtn.sqlite3");
     // A pre-SQLite installation must be selected explicitly by the operator;
     // never replace its apparent state with a fresh empty database.
@@ -297,12 +311,28 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
         .await
         .with_context(|| format!("binding dashboard at {}", options.ui_bind))?;
     let ui_address = ui_listener.local_addr()?;
-    let password = uuid::Uuid::new_v4().simple().to_string();
-    let mut password_file = tempfile::Builder::new()
-        .prefix("dashboard-password-")
-        .tempfile_in(&options.directory)?;
-    writeln!(password_file, "{password}")?;
-    let dashboard = dashboard::router(database.clone(), registry.clone(), &password);
+    let workspace = if let Some(config) = auth_config {
+        let host = production::Host::open(&config, database.id).await?;
+        if !marker.try_exists()? {
+            File::create_new(&marker)?.sync_all()?;
+        }
+        Some(host)
+    } else {
+        None
+    };
+    let dashboard::Routes {
+        public: dashboard,
+        controls,
+        origin,
+        startup,
+    } = dashboard::assemble(
+        database.clone(),
+        registry.clone(),
+        ui_address,
+        workspace,
+        options.ttl_seconds,
+    )
+    .await?;
     let info = save_connection(
         &options.directory,
         format!("http://{}", listener.local_addr()?),
@@ -344,6 +374,10 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
     )))
     .route("/v1/providers/refresh", refresh)
     .merge(credential_routes)
+    .merge(controls.layer(middleware::from_fn_with_state(
+        Arc::new(info.token.clone()),
+        authenticate,
+    )))
     .merge(image_routes.layer(middleware::from_fn_with_state(
         Arc::new(info.token.clone()),
         authenticate,
@@ -370,15 +404,11 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
     let templates = tokio::spawn(templates::run(database.clone(), registry.clone()));
     let pi_worker = tokio::spawn(pi.run());
     eprintln!("MagicMtn local server listening on {}", info.url);
-    eprintln!("MagicMtn web UI listening on http://{ui_address}");
-    if std::io::stderr().is_terminal() {
-        eprintln!("Dashboard username: magic  Password: {password}");
-    } else {
-        eprintln!(
-            "Dashboard username: magic  Password file: {}",
-            password_file.path().display()
-        );
+    eprintln!("MagicMtn web UI listening on {origin}");
+    if let Some(link) = startup {
+        eprintln!("Sign in within 60 seconds: {link}");
     }
+    eprintln!("Run `magic login` for a fresh dashboard link.");
     let mut api_stopped = stopped.clone();
     let mut ui_stopped = stopped;
     let signal = tokio::spawn(async move {
