@@ -1,8 +1,6 @@
 # Build and test with Bazel
 
-Run the shared engine, contracts, provider framework, and SDK tests from a clean
-checkout. Bazel downloads the pinned Rust toolchain and Cargo dependencies; the
-build needs no private repository or cloud credentials.
+Run the engine and contract tests from a clean checkout with the pinned Rust toolchain and public Cargo dependencies.
 
 Install [Bazelisk](https://github.com/bazelbuild/bazelisk#installation), then run:
 
@@ -18,13 +16,10 @@ public Rust workspace. CLI release verification uses its existing Cargo CI job.
 
 ```sh
 bazel build //core:engine
-bazel test //sdk/rust/magicmtn-sdk:wire_test
+bazel test //core/contracts:unit_tests
 ```
 
-The reusable library targets are `//core:engine`,
-`//sdk/rust/magicmtn-contracts:contracts`, `//sdk/rust/magicmtn-sdk:sdk`, and
-`//sdk/rust/magicmtn-provider-framework:provider_framework`. The framework target
-includes its `host` feature. Engine targets use the default Cargo feature set.
+The reusable library targets are `//core:engine` and `//core/contracts:contracts`. Use `crate_deps(["magicmtn-sdk", "magicmtn-provider-framework"])` from `@magicmtn//bazel/rust:deps.bzl` to share the engine’s pinned [provider SDK](https://github.com/useMagicMtn/provider-sdk).
 
 ## Consume the core from another repository
 

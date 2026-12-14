@@ -363,7 +363,6 @@ fn failed_start_does_not_select_local_mode() {
 #[test]
 fn standalone_provider_workflow_uses_the_selected_deployment_without_local_flags() {
     use magicmtn_sdk::{
-        image_registry,
         plugin::{Capabilities, CredentialSpec, ProviderManifest, SandboxOperation},
         provider_setup::SetupSpec,
     };
@@ -399,7 +398,7 @@ fn standalone_provider_workflow_uses_the_selected_deployment_without_local_flags
         }),
         capabilities,
     };
-    let image = image_registry::canonical("linux/amd64").unwrap();
+    let image = magicmtn_local::images::canonical("linux/amd64").unwrap();
     let script = r#"#!/bin/sh
 reply() { printf '{"id":%s,"protocol_version":2,"provider":"fixture","outcome":{"ok":%s}}\n' "$1" "$2"; }
 IFS= read -r frame || exit 1

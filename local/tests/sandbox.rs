@@ -692,7 +692,7 @@ async fn canonical_default_is_frozen_before_dispatch_and_survives_restart() -> a
         "canonical",
         &binding,
         &magicmtn_sdk::image_registry::PreparedImage {
-            image: magicmtn_sdk::image_registry::canonical(platform)?,
+            image: magicmtn_engine::image_registry::canonical(platform)?,
             platform: platform.into(),
             artifact: "prepared-fixture".into(),
             configuration: Default::default(),
@@ -712,7 +712,7 @@ async fn canonical_default_is_frozen_before_dispatch_and_survives_restart() -> a
     let platform = magicmtn_sdk::image_registry::local_platform()?;
     let expected = format!(
         "image:{}",
-        magicmtn_sdk::image_registry::canonical(platform)?.reference()
+        magicmtn_engine::image_registry::canonical(platform)?.reference()
     );
     assert_eq!(record["template"], expected);
     drop(app);

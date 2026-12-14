@@ -18,8 +18,8 @@ development-server = []
 
 [dependencies]
 magicmtn-local = { path = "../local" }
-magicmtn-provider-framework = { path = "../sdk/rust/magicmtn-provider-framework", features = ["host"] }
-magicmtn-sdk = { path = "../sdk/rust/magicmtn-sdk" }
+magicmtn-provider-framework = { workspace = true, features = ["host"] }
+magicmtn-sdk = { workspace = true }
 anyhow = "1"
 clap = { version = "4.6.6", features = ["derive", "env"] }
 clap_complete = "=4.5.42"

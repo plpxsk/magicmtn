@@ -49,7 +49,7 @@
               ./core
               ./web-ui
               ./local
-              ./sdk/rust
+              ./auth
               ./interfaces/pi
               ./interfaces/opencode
               ./registry/providers.json
@@ -62,6 +62,7 @@
           };
 
           cargoLock.lockFile = ./Cargo.lock;
+          cargoLock.allowBuiltinFetchGit = true;
           buildNoDefaultFeatures = true;
           cargoBuildFlags = [ "-p" "magicmtn-cli" "--bin" "magic" ];
           cargoTestFlags = [ "-p" "magicmtn-cli" ];

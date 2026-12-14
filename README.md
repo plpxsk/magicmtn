@@ -20,7 +20,7 @@ Distributed inference and sandboxed compute platform for agents. The open-source
 - **Inference** — Run agent workloads with models from providers such as Amazon Bedrock, SageMaker, and Ollama.
 - **Sandboxed compute** — Run agent commands in isolated environments, from Apple Container on a Mac to microVMs on Linux or AWS.
 - **CLI** — Use `magic` to manage sandboxes, execute commands, and install providers.
-- **Provider SDK** — Build and package your own inference or compute providers in Rust.
+- **[Provider SDK](https://github.com/useMagicMtn/provider-sdk)** — Build and package your own inference or compute providers in Rust.
 - **Agent integrations** — Connect [Pi](https://pi.dev/) and OpenCode to MagicMtn workspaces, or expose sandbox tools to other MCP clients.
 
 ## Demo
@@ -193,11 +193,11 @@ cargo install --path cli --locked --bin magic
 magic --version
 ```
 
-Cargo installs `magic` in `~/.cargo/bin`; add that directory to your PATH. To build a provider in a separate project, start with the [provider SDK example](sdk/examples/minimal-provider/README.md).
+Cargo installs `magic` in `~/.cargo/bin`; add that directory to your PATH. To build a provider in a separate project, start with the [provider SDK example](https://github.com/useMagicMtn/provider-sdk/tree/main/examples/minimal-provider).
 
 ## Contribute
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to build and test the engine and SDK. See the [changelog](CHANGELOG.md) for release history. Read the [security model](documentation/docs/security.md) for sandbox boundaries and provider trust. Send vulnerability reports through the private channel in [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) to build and test the engine. See the [changelog](CHANGELOG.md) for release history. Read the [security model](documentation/docs/security.md) for sandbox boundaries and provider trust. Send vulnerability reports through the private channel in [SECURITY.md](SECURITY.md).
 
 MagicMtn is licensed under the [Apache License 2.0](LICENSE).
 

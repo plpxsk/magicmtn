@@ -60,7 +60,7 @@ def build_linux(name, arches):
             shutil.copy2(provider / filename, source / filename)
         shutil.copytree(provider / 'src', source / 'src')
         for crate in ['magicmtn-sdk', 'magicmtn-provider-framework']:
-            shutil.copytree(ROOT / 'sdk/rust' / crate, context / 'sdk' / crate)
+            shutil.copytree(SOURCES / 'provider-sdk/rust' / crate, context / 'sdk' / crate)
         (source / '.cargo').mkdir()
         (source / '.cargo/config.toml').write_text('[patch.crates-io]\nmagicmtn-sdk = { path = "../sdk/magicmtn-sdk" }\nmagicmtn-provider-framework = { path = "../sdk/magicmtn-provider-framework" }\n')
         targets = [f'{arch}-unknown-linux-musl' for arch in arches]

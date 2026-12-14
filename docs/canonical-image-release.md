@@ -4,11 +4,11 @@ Canonical is built from `images/canonical/Containerfile` and published to the pu
 
 ## Release with the CLI
 
-Run **Publish Canonical image** on `main` when updating the image. It builds and smoke-tests Linux ARM64 and AMD64 images on native runners, publishes them to GHCR, verifies anonymous access, and produces a `canonical-image-lock` artifact. Commit that artifact as `sdk/rust/magicmtn-sdk/src/canonical-image.json`.
+Run **Publish Canonical image** on `main` when updating the image. It builds and smoke-tests Linux ARM64 and AMD64 images on native runners, publishes them to GHCR, verifies anonymous access, and produces a `canonical-image-lock` artifact. Commit that artifact as `core/data/canonical-image.json`.
 
 Run **Publish CLI binaries** on `main` to release the CLI. It verifies anonymous access to both committed image digests before building. Every CLI binary embeds the same committed lock, keeping release source clean and image selection consistent with Cloud’s pinned source revision.
 
-The lock is `sdk/rust/magicmtn-sdk/src/canonical-image.json`. It maps OCI platforms to immutable manifest digests. The local image catalog includes Canonical by default. `magic --local images prepare canonical --provider PROVIDER` selects and prepares the platform supported by that provider. Apple Container uses the host architecture; Modal uses AMD64. Local CLI and MCP creation use the server's default, which is frozen in the sandbox record before the provider launches it. Replaying an existing creation intent retains its saved digest.
+The lock is `core/data/canonical-image.json`. It maps OCI platforms to immutable manifest digests. The local image catalog includes Canonical by default. `magic --local images prepare canonical --provider PROVIDER` selects and prepares the platform supported by that provider. Apple Container uses the host architecture; Modal uses AMD64. Local CLI and MCP creation use the server's default, which is frozen in the sandbox record before the provider launches it. Replaying an existing creation intent retains its saved digest.
 
 ## GHCR access
 

@@ -1,3 +1,7 @@
 [workspace]
-members = ["auth", "assets", "web-ui", "cli", "local", "core", "sdk/rust/magicmtn-contracts", "sdk/rust/magicmtn-provider-framework", "sdk/rust/magicmtn-sdk"]
+members = ["auth", "assets", "web-ui", "cli", "local", "core", "core/contracts"]
 resolver = "2"
+
+[workspace.dependencies]
+magicmtn-sdk = { git = "https://github.com/useMagicMtn/provider-sdk", rev = "b5a8653e3a46e67913c4ee621471e46b4ab4108c" }
+magicmtn-provider-framework = { git = "https://github.com/useMagicMtn/provider-sdk", rev = "b5a8653e3a46e67913c4ee621471e46b4ab4108c" }

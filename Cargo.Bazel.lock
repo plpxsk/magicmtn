@@ -1,5 +1,5 @@
 {
-  "checksum": "46910687b7793b25522aba81d6fc4d4dde3fea34948d176f07172678fa15e6cb",
+  "checksum": "65c5fa03b49aea24576f808b75e954f235c53a4472fa1ab6e789a9a52ee82ebd",
   "conditions": {
     "aarch64-apple-darwin": [
       "aarch64-apple-darwin"
@@ -9106,6 +9106,14 @@
             "target": "futures_util"
           },
           {
+            "id": "magicmtn-provider-framework 0.1.0",
+            "target": "magicmtn_provider_framework"
+          },
+          {
+            "id": "magicmtn-sdk 0.1.0",
+            "target": "magicmtn_sdk"
+          },
+          {
             "id": "reqwest 0.12.28",
             "target": "reqwest"
           },
@@ -9256,6 +9264,14 @@
             "target": "hex"
           },
           {
+            "id": "magicmtn-provider-framework 0.1.0",
+            "target": "magicmtn_provider_framework"
+          },
+          {
+            "id": "magicmtn-sdk 0.1.0",
+            "target": "magicmtn_sdk"
+          },
+          {
             "id": "ring 0.17.14",
             "target": "ring"
           },
@@ -9347,6 +9363,14 @@
           {
             "id": "hex 0.4.3",
             "target": "hex"
+          },
+          {
+            "id": "magicmtn-provider-framework 0.1.0",
+            "target": "magicmtn_provider_framework"
+          },
+          {
+            "id": "magicmtn-sdk 0.1.0",
+            "target": "magicmtn_sdk"
           },
           {
             "id": "openidconnect 4.0.1",
@@ -9450,6 +9474,10 @@
             "target": "flate2"
           },
           {
+            "id": "magicmtn-sdk 0.1.0",
+            "target": "magicmtn_sdk"
+          },
+          {
             "id": "semver 1.0.28",
             "target": "semver"
           },
@@ -9490,11 +9518,21 @@
       },
       "library_target_name": "magicmtn_provider_framework",
       "license": "Apache-2.0",
+      "license_file": "LICENSE",
       "license_ids": [
         "Apache-2.0"
       ],
       "name": "magicmtn-provider-framework",
-      "repository": null,
+      "package_url": "https://github.com/useMagicMtn/provider-sdk",
+      "repository": {
+        "Git": {
+          "commitish": {
+            "Rev": "b5a8653e3a46e67913c4ee621471e46b4ab4108c"
+          },
+          "remote": "https://github.com/useMagicMtn/provider-sdk",
+          "strip_prefix": "rust/magicmtn-provider-framework"
+        }
+      },
       "targets": [
         {
           "Library": {
@@ -9529,11 +9567,21 @@
       },
       "library_target_name": "magicmtn_sdk",
       "license": "Apache-2.0",
+      "license_file": "LICENSE",
       "license_ids": [
         "Apache-2.0"
       ],
       "name": "magicmtn-sdk",
-      "repository": null,
+      "package_url": "https://github.com/useMagicMtn/provider-sdk",
+      "repository": {
+        "Git": {
+          "commitish": {
+            "Rev": "b5a8653e3a46e67913c4ee621471e46b4ab4108c"
+          },
+          "remote": "https://github.com/useMagicMtn/provider-sdk",
+          "strip_prefix": "rust/magicmtn-sdk"
+        }
+      },
       "targets": [
         {
           "Library": {
@@ -22079,11 +22127,12 @@
     "futures-util 0.3.34",
     "hex 0.4.3",
     "http 1.5.0",
+    "magicmtn-provider-framework 0.1.0",
+    "magicmtn-sdk 0.1.0",
     "openidconnect 4.0.1",
     "rand 0.8.8",
     "reqwest 0.12.28",
     "ring 0.17.14",
-    "semver 1.0.28",
     "sentry 0.49.3",
     "serde 1.0.229",
     "serde_json 1.0.151",
@@ -22109,11 +22158,9 @@
     "magicmtn-assets 0.1.0": "assets",
     "magicmtn-auth 0.1.0": "auth",
     "magicmtn-cli 1.5.0": "cli",
-    "magicmtn-contracts 0.1.0": "sdk/rust/magicmtn-contracts",
+    "magicmtn-contracts 0.1.0": "core/contracts",
     "magicmtn-engine 0.1.0": "core",
     "magicmtn-local 0.1.0": "local",
-    "magicmtn-provider-framework 0.1.0": "sdk/rust/magicmtn-provider-framework",
-    "magicmtn-sdk 0.1.0": "sdk/rust/magicmtn-sdk",
     "magicmtn-web-ui 0.1.0": "web-ui"
   }
 }

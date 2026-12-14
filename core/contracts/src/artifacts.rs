@@ -407,7 +407,7 @@ mod tests {
     #[test]
     fn shared_rust_python_vectors() {
         let vectors: Value = serde_json::from_str(include_str!(
-            "../../../../tests/fixtures/harness_models-vectors.json"
+            "../../../tests/fixtures/harness_models-vectors.json"
         ))
         .unwrap();
         for v in vectors["valid"].as_array().unwrap() {
@@ -448,7 +448,7 @@ mod tests {
     #[test]
     fn interactive_instructions_use_a_shared_utf8_byte_limit() {
         let examples: Value = serde_json::from_str(include_str!(
-            "../../../../tests/fixtures/harness-models-multimodel-artifacts.example.json"
+            "../../../tests/fixtures/harness-models-multimodel-artifacts.example.json"
         ))
         .unwrap();
         let mut a = examples[1].clone();
@@ -462,7 +462,7 @@ mod tests {
     #[test]
     fn membership_prompt_and_actual_selection() {
         let examples: Value = serde_json::from_str(include_str!(
-            "../../../../tests/fixtures/harness-models-multimodel-artifacts.example.json"
+            "../../../tests/fixtures/harness-models-multimodel-artifacts.example.json"
         ))
         .unwrap();
         let a = &examples[1];

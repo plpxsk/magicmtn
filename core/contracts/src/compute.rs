@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn rejects_secrets_paths_unknown_and_invalid_capabilities() {
         let e: Value = serde_json::from_str(include_str!(
-            "../../../../tests/fixtures/compute-examples.json"
+            "../../../tests/fixtures/compute-examples.json"
         ))
         .unwrap();
         let good = e["registration_create"].clone();
@@ -308,10 +308,9 @@ pub fn validate_artifact(v: &Value) -> Result<()> {
 mod vectors {
     #[test]
     fn shared_python_vectors() {
-        let v: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../tests/fixtures/compute-vectors.json"
-        ))
-        .unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(include_str!("../../../tests/fixtures/compute-vectors.json"))
+                .unwrap();
         for e in v["valid"].as_array().unwrap() {
             super::validate_artifact(&e["artifact"]).unwrap();
             crate::contracts::validate_artifact(&e["artifact"]).unwrap();

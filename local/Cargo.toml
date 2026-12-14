@@ -12,9 +12,9 @@ magicmtn-auth = { path = "../auth", features = ["postgres"] }
 toml = "0.8"
 base64 = "0.22"
 magicmtn-web-ui = { path = "../web-ui" }
-magicmtn-sdk = { path = "../sdk/rust/magicmtn-sdk" }
+magicmtn-sdk = { workspace = true }
 magicmtn-engine = { path = "../core", features = ["sqlite"] }
-magicmtn-provider-framework = { path = "../sdk/rust/magicmtn-provider-framework", features = ["host"] }
+magicmtn-provider-framework = { workspace = true, features = ["host"] }
 anyhow = "1"
 axum = "0.7.5"
 serde = { version = "1", features = ["derive"] }

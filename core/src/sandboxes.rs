@@ -140,7 +140,7 @@ pub struct LocalPolicy {
 impl SandboxPolicy for LocalPolicy {
     fn default_template(&self) -> Option<String> {
         let platform = magicmtn_sdk::image_registry::local_platform().ok()?;
-        let image = magicmtn_sdk::image_registry::canonical(platform).ok()?;
+        let image = crate::image_registry::canonical(platform).ok()?;
         Some(format!("image:{}", image.reference()))
     }
     fn admit_local(&self) -> Result<(), ApiError> {

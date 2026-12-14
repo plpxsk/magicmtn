@@ -6,6 +6,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+pub use magicmtn_engine::image_registry::canonical;
 use magicmtn_engine::{
     sandbox_images::{self, Manifests},
     sandbox_storage::{sqlite::Database, Store},
@@ -555,7 +556,7 @@ mod tests {
             ])
             .with_egress(),
         };
-        let image = magicmtn_sdk::image_registry::canonical("linux/amd64").unwrap();
+        let image = canonical("linux/amd64").unwrap();
         let prepared = json!({"kind":"prepared_image","value":{"image":image,"platform":"linux/amd64","artifact":"fixture-image","configuration":{}}});
         let script = format!(
             r#"#!/bin/sh

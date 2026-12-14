@@ -1,11 +1,13 @@
 //! The single-user deployment's image catalog and immutable provider preparations.
 use crate::{provider_connections::Binding, sandbox_storage::sqlite::Database};
 use anyhow::{ensure, Context, Result};
-use magicmtn_sdk::image_registry::{canonical, Image, PreparedImage};
+use magicmtn_sdk::image_registry::{Image, PreparedImage};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 pub type Manifests = BTreeMap<String, Image>;
+
+use crate::image_registry::canonical;
 
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()

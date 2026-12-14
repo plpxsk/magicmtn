@@ -13,11 +13,7 @@ rust_library(
     edition = "2021",
     proc_macro_deps = all_crate_deps(proc_macro = True),
     version = "0.1.0",
-    deps = [
-        "//sdk/rust/magicmtn-contracts:contracts",
-        "//sdk/rust/magicmtn-provider-framework:provider_framework",
-        "//sdk/rust/magicmtn-sdk:sdk",
-    ] + all_crate_deps(normal = True),
+    deps = ["//core/contracts:contracts"] + all_crate_deps(normal = True),
 )
 
 rust_test(

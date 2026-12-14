@@ -274,7 +274,7 @@ mod tests {
     #[test]
     fn closed_non_secret_requests() {
         let examples: Value = serde_json::from_str(include_str!(
-            "../../../../tests/fixtures/harness-models-configuration-requests.example.json"
+            "../../../tests/fixtures/harness-models-configuration-requests.example.json"
         ))
         .unwrap();
         assert!(CreateModel::parse(examples["inventory_create"].clone()).is_ok());

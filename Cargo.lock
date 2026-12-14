@@ -2466,6 +2466,7 @@ dependencies = [
 [[package]]
 name = "magicmtn-provider-framework"
 version = "0.1.0"
+source = "git+https://github.com/useMagicMtn/provider-sdk?rev=b5a8653e3a46e67913c4ee621471e46b4ab4108c#b5a8653e3a46e67913c4ee621471e46b4ab4108c"
 dependencies = [
  "anyhow",
  "flate2",
@@ -2484,6 +2485,7 @@ dependencies = [
 [[package]]
 name = "magicmtn-sdk"
 version = "0.1.0"
+source = "git+https://github.com/useMagicMtn/provider-sdk?rev=b5a8653e3a46e67913c4ee621471e46b4ab4108c#b5a8653e3a46e67913c4ee621471e46b4ab4108c"
 dependencies = [
  "anyhow",
  "serde",
