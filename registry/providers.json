@@ -18,6 +18,15 @@
       ]
     },
     {
+      "name": "baseten",
+      "description": "Run chat and function calls with Baseten Model APIs and manage dedicated inference deployments.",
+      "platforms": [
+        "macos-aarch64",
+        "linux-x86_64",
+        "linux-aarch64"
+      ]
+    },
+    {
       "name": "firecracker",
       "description": "Run local Linux microVM sandboxes with Firecracker.",
       "platforms": [
