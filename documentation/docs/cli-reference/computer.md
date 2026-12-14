@@ -14,7 +14,7 @@ Create a Linux computer with 1 vCPU, 1 GiB of RAM, and at least 10 GiB of disk:
 magic computer new
 ```
 
-New MagicMtn Cloud computers start with restricted internet access. Managed sessions can reach their configured services. Package registries require an explicit grant. Existing computers keep their original network settings.
+New MagicMtn Cloud computers start with [restricted internet access](../egress.md). Managed sessions can reach their configured services. Package registries require an explicit grant. Existing computers keep their original network settings.
 
 To allow Alpine and npm downloads, run `magic computer new --restricted --packages apk,npm`. The server accepts [built-in and operator-defined registry names](server.md#package-registries). Use `standard` for the original group of `apt`, `npm`, `pypi`, `cargo`, and `go`.
 

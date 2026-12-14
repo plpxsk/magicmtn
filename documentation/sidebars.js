@@ -41,6 +41,7 @@ module.exports = {
       "key": "cloud-index-Coding agents"
     },
     "templates",
+    "egress",
     {
       "type": "category",
       "label": "Sandbox backends",
