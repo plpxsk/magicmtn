@@ -211,7 +211,7 @@ for line in sys.stdin:
 "#,
     )?;
     std::fs::set_permissions(&pi, std::fs::Permissions::from_mode(0o700))?;
-    let mut caps = json!({"inference_tasks":["chat"],"inference_models":[{"id":"model-alpha","name":"Alpha","context_window":32768,"max_tokens":4096},{"id":"model-beta","name":"Beta","context_window":65536,"max_tokens":8192}],"inference_deployment_operations":["create","status","delete"],"sandbox_operations":["prepare_image","create","status","exec_bounded","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false});
+    let mut caps = json!({"inference_tasks":["chat"],"inference_models":[{"id":"model-alpha","name":"Alpha","context_window":32768,"max_tokens":4096},{"id":"model-beta","name":"Beta","context_window":65536,"max_tokens":8192}],"inference_deployment_operations":["create","status","delete"],"egress":true,"sandbox_operations":["prepare_image","create","status","exec_bounded","terminate"],"editable_surfaces":[],"observe":false,"evaluate":false,"deploy":false});
     caps["inference_model_discovery"] = json!(discovery);
     let catalog_source = dir.path().join("catalog-source.json");
     let entries: Vec<_> = caps["inference_models"]

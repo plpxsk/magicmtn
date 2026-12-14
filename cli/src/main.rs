@@ -1,6 +1,7 @@
 use anyhow::{bail, Context, Result};
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use clap_complete::Shell;
+use magicmtn_local::{Quantity, Wildcard};
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -275,7 +276,7 @@ enum ProviderCommands {
     },
 }
 
-fn parse_quantity(value: &str) -> Result<serde_json::Value, String> {
+fn parse_quantity(value: &str) -> Result<Quantity, String> {
     let number = |s: &str| {
         s.parse::<u32>()
             .ok()
@@ -283,34 +284,43 @@ fn parse_quantity(value: &str) -> Result<serde_json::Value, String> {
             .ok_or_else(|| "expected a positive integer".to_owned())
     };
     if value == "any" {
-        return Ok(json!("any"));
+        return Ok(Quantity::Any(Wildcard::Any));
     }
     if let Some((lo, hi)) = value.split_once("..") {
         let (lo, hi) = (number(lo)?, number(hi)?);
         if lo > hi {
             return Err("range endpoints must be ordered".into());
         }
-        return Ok(json!([lo, hi]));
+        return Ok(Quantity::Range([lo, hi]));
     }
-    Ok(json!(number(value)?))
+    Ok(Quantity::Exact(number(value)?))
 }
 
 #[derive(Subcommand)]
 enum ComputerCommands {
     /// Create a managed computer, or use an explicit provider image
     New {
+        /// Restrict internet access to authorized services and selected package registries
+        #[arg(long)]
+        restricted: bool,
+        /// Request unrestricted internet access where the workspace permits it
+        #[arg(long, conflicts_with = "restricted")]
+        unrestricted: bool,
+        /// Allow HTTPS registry access on a restricted computer (comma-separated)
+        #[arg(long, requires = "restricted", value_delimiter = ',')]
+        packages: Vec<String>,
         /// Guest operating system
         #[arg(long, value_parser = ["linux","windows","macos"], default_value="linux")]
         os: String,
         /// RAM in GiB, an inclusive range such as 4..8, or any
         #[arg(long, default_value="1", value_parser=parse_quantity)]
-        ram: serde_json::Value,
+        ram: Quantity,
         /// vCPU count, inclusive range, or any
         #[arg(long, default_value="1", value_parser=parse_quantity)]
-        vcpu: serde_json::Value,
+        vcpu: Quantity,
         /// Minimum disk in GiB, inclusive range, or any (5–100 GiB provisioned)
         #[arg(long, default_value="10", value_parser=parse_quantity)]
-        disk: serde_json::Value,
+        disk: Quantity,
         #[arg(long)]
         image: Option<String>,
         /// Select a MagicMtn inference model (defaults to your saved Pi preference)
@@ -1034,6 +1044,9 @@ async fn run(mut cli: Cli) -> Result<()> {
     use reqwest::Method;
     match command {
         ComputerCommands::New {
+            restricted,
+            unrestricted,
+            packages,
             os,
             ram,
             vcpu,
@@ -1082,6 +1095,11 @@ async fn run(mut cli: Cli) -> Result<()> {
                     ),
                 }
             };
+            if unrestricted {
+                body["network"] = json!({"internet":"unrestricted"});
+            } else if restricted {
+                body["network"] = json!({"internet":"restricted","packages":packages});
+            }
             body["filters"] = json!({"os":os,"ram":ram,"vcpu":vcpu,"disk":disk});
             let result = api.request(Method::POST, route, Some(body)).await?;
             let id = text(&result, "id");
@@ -1226,6 +1244,27 @@ fn confirm_sandbox_termination(
 }
 
 #[cfg(test)]
+#[test]
+fn computer_network_flags_require_explicit_restriction() {
+    let base = ["magic", "computer", "new"];
+    assert!(Cli::try_parse_from(
+        base.into_iter()
+            .chain(["--restricted", "--packages", "npm,apt"])
+    )
+    .is_ok());
+    assert!(Cli::try_parse_from(base.into_iter().chain(["--unrestricted"])).is_ok());
+    assert!(
+        Cli::try_parse_from(base.into_iter().chain(["--unrestricted", "--restricted"])).is_err()
+    );
+    assert!(Cli::try_parse_from(base.into_iter().chain(["--packages", "npm"])).is_err());
+    assert!(Cli::try_parse_from(base.into_iter().chain([
+        "--restricted",
+        "--packages",
+        "internal,maven"
+    ]))
+    .is_ok());
+}
+
 #[test]
 fn provider_configuration_accepts_optional_but_not_conflicting_json_sources() {
     let base = ["magic", "provider", "configure", "modal"];

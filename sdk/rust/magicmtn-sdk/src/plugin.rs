@@ -77,6 +77,9 @@ pub struct DiscoveredModel {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
+    /// Enforces the requested egress policy outside the guest on every creation path.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub egress: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub computer_offerings: Vec<crate::computer::ComputerOffering>,
     /// Account configuration, separate from workload operations.
@@ -104,6 +107,7 @@ pub struct Capabilities {
 impl Capabilities {
     pub fn sandbox(operations: Vec<SandboxOperation>) -> Self {
         Self {
+            egress: false,
             computer_offerings: vec![],
             setup: None,
             search: false,
@@ -120,6 +124,7 @@ impl Capabilities {
     }
     pub fn inference(tasks: Vec<String>) -> Self {
         Self {
+            egress: false,
             computer_offerings: vec![],
             setup: None,
             search: false,
@@ -147,6 +152,15 @@ impl Capabilities {
         self.inference_deployment_operations = operations;
         self
     }
+    pub fn with_egress(mut self) -> Self {
+        self.egress = true;
+        self
+    }
+
+    pub fn supports_creation(&self) -> bool {
+        self.egress && self.sandbox_operations.contains(&SandboxOperation::Create)
+    }
+
     pub fn supports(&self, operation: &Operation) -> bool {
         match operation {
             Operation::ProviderConfigure { .. } => self.setup.is_some(),
@@ -160,15 +174,14 @@ impl Capabilities {
                 ttl_seconds,
                 ..
             } => {
-                *ttl_seconds > 0
+                self.supports_creation()
+                    && *ttl_seconds > 0
                     && self
                         .computer_offerings
                         .iter()
                         .any(|offer| offer.supports(allocation))
             }
-            Operation::SandboxCreate { .. } => {
-                self.sandbox_operations.contains(&SandboxOperation::Create)
-            }
+            Operation::SandboxCreate { .. } => self.supports_creation(),
             Operation::SandboxStatus { .. } => {
                 self.sandbox_operations.contains(&SandboxOperation::Status)
             }
@@ -373,11 +386,13 @@ pub enum Operation {
         request: SearchRequest,
     },
     ComputerCreate {
+        egress: crate::computer::EgressPolicy,
         template: String,
         ttl_seconds: u32,
         allocation: crate::computer::ComputerAllocation,
     },
     SandboxCreate {
+        egress: crate::computer::EgressPolicy,
         template: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ttl_seconds: Option<u32>,
@@ -474,28 +489,35 @@ mod ttl_tests {
     }
 
     #[test]
-    fn sandbox_create_keeps_old_frames_and_carries_ttl() {
-        let old = json!({"name":"sandbox_create","arguments":{"template":"image:example|session"}});
-        let decoded: Operation = serde_json::from_value(old.clone()).unwrap();
-        assert!(matches!(
-            decoded,
-            Operation::SandboxCreate {
-                ttl_seconds: None,
-                ..
+    fn creation_requires_an_explicit_policy_and_new_provider() {
+        let mut legacy = super::Capabilities::sandbox(vec![
+            super::SandboxOperation::Create,
+            super::SandboxOperation::Terminate,
+        ]);
+        let manifest = serde_json::to_value(&legacy).unwrap();
+        assert!(manifest.get("egress").is_none());
+        legacy = serde_json::from_value(manifest).unwrap();
+        let cleanup = serde_json::from_value(
+            json!({"name":"sandbox_terminate","arguments":{"sandbox":{"provider_id":"existing"}}}),
+        )
+        .unwrap();
+        assert!(legacy.supports(&cleanup));
+        for name in ["sandbox_create", "computer_create"] {
+            let mut frame = json!({"name":name,"arguments":{"template":"t","ttl_seconds":1800}});
+            if name == "computer_create" {
+                frame["arguments"]["allocation"] = json!({"offering_id":"a","disk_gib":10});
             }
-        ));
-        assert_eq!(serde_json::to_value(decoded).unwrap(), old);
-
-        let with_ttl = json!({"name":"sandbox_create","arguments":{"template":"image:example|session","ttl_seconds":1800}});
-        let decoded: Operation = serde_json::from_value(with_ttl.clone()).unwrap();
-        assert!(matches!(
-            decoded,
-            Operation::SandboxCreate {
-                ttl_seconds: Some(1800),
-                ..
-            }
-        ));
-        assert_eq!(serde_json::to_value(decoded).unwrap(), with_ttl);
+            assert!(serde_json::from_value::<Operation>(frame.clone()).is_err());
+            frame["arguments"]["egress"] = json!({"restricted":[]});
+            let operation: Operation = serde_json::from_value(frame.clone()).unwrap();
+            assert_eq!(operation.kind(), name);
+            assert!(!legacy.supports(&operation));
+            assert_eq!(serde_json::to_value(operation).unwrap(), frame);
+        }
+        assert!(!super::Capabilities::sandbox(vec![])
+            .with_egress()
+            .supports_creation());
+        assert!(legacy.with_egress().supports_creation());
     }
 }
 

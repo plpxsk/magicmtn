@@ -453,7 +453,7 @@ mod tests {
         let providers = root.join("providers");
         let release = providers.join("fixture/1.0.0");
         fs::create_dir_all(&release).unwrap();
-        let mut capabilities = Capabilities::sandbox(vec![SandboxOperation::Create]);
+        let mut capabilities = Capabilities::sandbox(vec![SandboxOperation::Create]).with_egress();
         capabilities.setup = Some(magicmtn_sdk::provider_setup::SetupSpec {
             options: [(
                 "project".into(),
@@ -589,7 +589,8 @@ done
                     SandboxOperation::Create,
                     SandboxOperation::ExecBounded,
                     SandboxOperation::Terminate,
-                ]);
+                ])
+                .with_egress();
                 capabilities.setup = Some(magicmtn_sdk::provider_setup::SetupSpec {
                     options: [(
                         "state_directory".into(),

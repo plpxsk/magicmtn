@@ -362,14 +362,14 @@ impl CloudDefaults {
                     )
                 })
                 .collect();
-            if !operations.is_empty() {
+            if release.manifest.capabilities.supports_creation() {
                 sqlx::query("INSERT INTO tenant_compute(id,organization_id,display_name,backend,binding_ref,configuration,capabilities,status) VALUES($1,$2,$3,$4,$5,'{}',$6,'enabled') ON CONFLICT DO NOTHING")
                     .bind(id).bind(workspace).bind(display_name).bind(name)
                     .bind(format!("binding:{reference}"))
                     .bind(json!({"completeness":"partial","operations":operations}))
                     .execute(&mut *tx).await?;
             }
-            if name == "modal" && !operations.is_empty() {
+            if name == "modal" && release.manifest.capabilities.supports_creation() {
                 sqlx::query("INSERT INTO provider_preferences(organization_id,client_kind,sandbox_connection_id) VALUES($1,'default',$2) ON CONFLICT DO NOTHING")
                     .bind(workspace).bind(id).execute(&mut *tx).await?;
             }
@@ -564,12 +564,15 @@ async fn create(
             )
         })
         .collect();
-    if !operations.is_empty() {
+    if release.manifest.capabilities.supports_creation() {
         sqlx::query("INSERT INTO tenant_compute(id,display_name,backend,binding_ref,configuration,capabilities,status) VALUES($1,$2,$3,$4,'{}',$5,$6)")
             .bind(id).bind(&input.display_name).bind(&input.provider).bind(format!("binding:connection:{id}"))
             .bind(json!({"completeness":"partial","operations":operations})).bind(&input.status).execute(&mut *tx).await.map_err(failure)?;
     }
-    if input.provider == "apple-container" && input.status == "enabled" {
+    if input.provider == "apple-container"
+        && input.status == "enabled"
+        && release.manifest.capabilities.supports_creation()
+    {
         sqlx::query("INSERT INTO provider_preferences(organization_id,client_kind,sandbox_connection_id) VALUES($1,'desktop',$2) ON CONFLICT DO NOTHING")
             .bind(row.get::<Uuid,_>("organization_id")).bind(id).execute(&mut *tx).await.map_err(failure)?;
     }
@@ -669,11 +672,12 @@ async fn set_preference(
 pub fn ensure_sandbox(binding: &Binding) -> anyhow::Result<()> {
     use magicmtn_sdk::plugin::SandboxOperation::*;
     ensure!(
-        [Create, ExecBounded, Terminate].iter().all(|op| binding
-            .manifest
-            .capabilities
-            .sandbox_operations
-            .contains(op)),
+        binding.manifest.capabilities.supports_creation()
+            && [ExecBounded, Terminate].iter().all(|op| binding
+                .manifest
+                .capabilities
+                .sandbox_operations
+                .contains(op)),
         "connection cannot execute sandbox sessions"
     );
     Ok(())
@@ -1439,7 +1443,8 @@ mod tests {
                     magicmtn_sdk::plugin::SandboxOperation::Create,
                     magicmtn_sdk::plugin::SandboxOperation::ExecBounded,
                     magicmtn_sdk::plugin::SandboxOperation::Terminate,
-                ]),
+                ])
+                .with_egress(),
             },
             configuration: BTreeMap::from([(
                 "MAGICMTN_E2B_TEMPLATES".into(),
@@ -1468,6 +1473,7 @@ mod tests {
         };
         let id = Uuid::new_v4();
         let create = || Operation::SandboxCreate {
+            egress: magicmtn_sdk::computer::EgressPolicy::Unrestricted,
             template: format!("image:{}|{id}", image.reference),
             ttl_seconds: Some(120),
         };
@@ -1509,6 +1515,7 @@ mod tests {
             resource: "verified".into(),
         };
         let operation = Operation::SandboxCreate {
+            egress: magicmtn_sdk::computer::EgressPolicy::Unrestricted,
             template: "image:repo@sha256:old|workspace".into(),
             ttl_seconds: None,
         };
@@ -1548,7 +1555,8 @@ mod tests {
                     magicmtn_sdk::plugin::SandboxOperation::Create,
                     magicmtn_sdk::plugin::SandboxOperation::ExecBounded,
                     magicmtn_sdk::plugin::SandboxOperation::Terminate,
-                ]),
+                ])
+                .with_egress(),
             },
             configuration: BTreeMap::from([(
                 "MAGICMTN_E2B_TEMPLATES".into(),

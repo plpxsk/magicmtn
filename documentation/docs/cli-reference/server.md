@@ -39,6 +39,35 @@ Use an ID from `magic computer list` in `magic computer ssh <ID>` to open a shel
 - `--network <NAME>` overrides the Apple Container network for new sandboxes. Use `none` for isolation. Otherwise the provider chooses the default.
 - `--ttl-seconds <SECONDS>` sets the lifetime of new sandboxes from 1 to 86400 seconds. The default is 86400 seconds.
 
+## Network defaults
+
+Self-hosted servers default to unrestricted internet access. To restrict new computers by default, add this section to `magicmtn.toml` and restart the server.
+
+```toml
+[defaults.network]
+internet = "restricted"
+packages = []
+```
+
+Set `packages = ["npm"]` to include the npm registry by default. Users can override the default when [creating a computer](computer.md#new). To require restricted access, set a [workspace template policy](../templates.md#network-restrictions).
+
+### Package registries
+
+Add a named registry to `magicmtn.toml` and restart the server. For example, to let users request a private package mirror, replace the sample domain with your mirror's hostname.
+
+```toml
+[registries.internal]
+domains = ["packages.example.com"]
+```
+
+Run `magic computer new --restricted --packages internal` to grant access. Configure the package manager inside the computer to use the mirror. Anyone allowed to request this registry can reach the entire host over HTTPS.
+
+Names start with a lowercase letter and contain up to 64 lowercase letters, digits, or hyphens. List exact DNS names without URLs, ports, IP addresses, or wildcards. The server rejects unknown registry names when saving templates or creating computers.
+
+Built-in names are `apk`, `apt`, `cargo`, `composer`, `go`, `hex`, `maven`, `npm`, `nuget`, `pypi`, and `rubygems`. Defining a built-in name replaces its domain list. The reserved group `standard` uses the configured domains for `apt`, `npm`, `pypi`, `cargo`, and `go`.
+
+The `composer` grant covers Packagist metadata. Projects that download archives from other hosts need separate grants for those hosts.
+
 ## Message limits
 
 Create `magicmtn.toml` in the directory where you run `magic server start`:

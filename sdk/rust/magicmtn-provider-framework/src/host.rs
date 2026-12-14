@@ -477,6 +477,8 @@ type Clients = HashMap<(String, String, String, String), Arc<Client>>;
 pub struct Registry {
     root: PathBuf,
     message_limits: Arc<MessageLimits>,
+    network_default: Option<configuration::Network>,
+    package_registries: configuration::PackageRegistries,
     model_catalog_directory: Option<PathBuf>,
     catalog: Option<Arc<Vec<Release>>>,
     pub gate: Arc<Mutex<()>>,
@@ -484,6 +486,21 @@ pub struct Registry {
     credentials: Arc<credentials::Credentials>,
 }
 impl Registry {
+    pub fn with_configuration(mut self, config: configuration::Configuration) -> Result<Self> {
+        let limits = config.message_limits()?;
+        self.network_default = config.defaults.network;
+        self.package_registries = config.registries;
+        Ok(self.with_message_limits(limits))
+    }
+
+    pub fn package_registries(&self) -> &configuration::PackageRegistries {
+        &self.package_registries
+    }
+
+    pub fn network_default(&self) -> Option<&configuration::Network> {
+        self.network_default.as_ref()
+    }
+
     /// Install the startup snapshot before using this registry.
     pub fn with_message_limits(mut self, limits: MessageLimits) -> Self {
         self.message_limits = Arc::new(limits);
@@ -522,6 +539,8 @@ impl Registry {
         Ok(Self {
             root,
             message_limits: Arc::new(MessageLimits::default()),
+            network_default: None,
+            package_registries: Default::default(),
             model_catalog_directory: None,
             catalog: None,
             gate: Arc::new(Mutex::new(())),
@@ -602,6 +621,8 @@ impl Registry {
         Ok(Self {
             root: PathBuf::new(),
             message_limits: Arc::new(MessageLimits::default()),
+            network_default: None,
+            package_registries: Default::default(),
             model_catalog_directory: None,
             catalog: Some(Arc::new(releases)),
             gate: Arc::new(Mutex::new(())),
@@ -1477,7 +1498,7 @@ mod computer_catalog_tests {
             manifest_version: MANIFEST_VERSION,
             provider_version: "1.0.0".into(),
             credential: None,
-            capabilities: Capabilities::sandbox(vec![SandboxOperation::Create]),
+            capabilities: Capabilities::sandbox(vec![SandboxOperation::Create]).with_egress(),
         };
         let offer = ComputerOffering {
             id: "standard".into(),
@@ -1488,6 +1509,7 @@ mod computer_catalog_tests {
             max_disk_gib: 20,
         };
         let create = |id: &str, disk_gib, ttl_seconds| Operation::ComputerCreate {
+            egress: magicmtn_sdk::computer::EgressPolicy::Unrestricted,
             template: "image:test".into(),
             ttl_seconds,
             allocation: ComputerAllocation {
@@ -1514,6 +1536,9 @@ mod computer_catalog_tests {
         manifest.capabilities.computer_offerings.push(offer);
         assert!(validate_manifest(PROTOCOL_VERSION, &manifest).is_err());
         manifest.capabilities.computer_offerings.pop();
+        manifest.capabilities.egress = false;
+        validate_manifest(PROTOCOL_VERSION, &manifest).unwrap();
+        assert!(!manifest.capabilities.supports(&create("standard", 10, 5)));
         manifest.capabilities.sandbox_operations.clear();
         assert!(validate_manifest(PROTOCOL_VERSION, &manifest).is_err());
     }
