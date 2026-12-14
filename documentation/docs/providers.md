@@ -29,3 +29,7 @@ magic provider uninstall apple-container
 ```
 
 See the [provider command reference](./cli-reference/provider.md) for package installation options and command details.
+
+## Build your own provider
+
+Use the [Provider SDK](https://github.com/useMagicMtn/provider-sdk) to connect a new service or runtime. Follow [Add a provider to the Registry](./providers/add-a-provider.md) to test, document, and submit your provider.

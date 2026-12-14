@@ -110,7 +110,12 @@ module.exports = {
       "items": ["open-source/guides/modal-apple-container", "open-source/guides/modal-firecracker", "open-source/guides/ollama-apple-container", "open-source/guides/isolated-test-suite", "open-source/guides/security-audit-apple-container"]
     },
     "web-ui",
-    "providers",
+    {
+      "type": "category",
+      "label": "Providers",
+      "link": { "type": "doc", "id": "providers" },
+      "items": ["providers/add-a-provider"]
+    },
     "open-source/security",
     {
       "type": "category",
