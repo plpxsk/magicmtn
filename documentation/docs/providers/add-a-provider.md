@@ -6,9 +6,23 @@ description: Build a MagicMtn provider with the Rust SDK, document it, and submi
 
 Use the [MagicMtn Provider SDK](https://github.com/useMagicMtn/provider-sdk) to build a provider for inference, sandboxing, web search, or any combination of the three. Once you’ve tested and documented it, publish the source on GitHub and request a listing in the [Registry](https://magicmtn.ai/registry).
 
+## Create a Rust project
+
+Install [Rust and Cargo](https://rustup.rs/), then create a binary project for your provider.
+
+```sh
+cargo new --bin my-provider
+cd my-provider
+cargo add magicmtn-sdk \
+  magicmtn-provider-framework
+cargo check
+```
+
+[magicmtn-sdk](https://docs.rs/magicmtn-sdk/) defines the backend traits and request types. [magicmtn-provider-framework](https://docs.rs/magicmtn-provider-framework/) runs your backend and handles discovery, requests, and shutdown.
+
 ## Implement and test your provider
 
-Start with the SDK’s [echo provider](https://github.com/useMagicMtn/provider-sdk/tree/main/examples/minimal-provider) to see how a host discovers a provider and sends requests. Implement the SDK contract for each capability you advertise.
+In `src/main.rs`, implement the trait for each capability you advertise and pass your backend to the matching framework runner. The [echo provider](https://github.com/useMagicMtn/provider-sdk/tree/main/examples/minimal-provider) pairs `InferenceBackend` with `run_inference`.
 
 - **Inference** (`InferenceBackend`) — Send a request to a model and check its response.
 - **Sandboxing** (`SandboxBackend`) — Create a sandbox, run a command, and remove it.
@@ -16,10 +30,18 @@ Start with the SDK’s [echo provider](https://github.com/useMagicMtn/provider-s
 
 If your service requires credentials, use the [provider credential broker](../open-source/security.md#provider-credential-broker) and `ProviderSetup`. Keep secrets separate from connection options.
 
-Test each capability with a MagicMtn installation or an SDK host. To try a local package before submitting it, stop the local server and [install the package from disk](../cli-reference/provider.md#install). Replace `./provider.tar.gz` with your package path.
+Test each capability with MagicMtn or a Rust host. To launch your provider from an integration test, enable the framework’s [host API](https://docs.rs/magicmtn-provider-framework/latest/magicmtn_provider_framework/host/) for tests.
 
 ```sh
-magic provider install --file ./provider.tar.gz
+cargo add --dev --features host \
+  magicmtn-provider-framework
+```
+
+To try a local package before submitting it, stop the local server and [install the package from disk](../cli-reference/provider.md#install). Replace `./provider.tar.gz` with your package path.
+
+```sh
+magic provider install \
+  --file ./provider.tar.gz
 magic provider list
 ```
 

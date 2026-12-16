@@ -8,7 +8,21 @@ To install the CLI, follow [Install from source](README.md#install-from-source).
 
 Develop the Rust provider interfaces, framework, and example in [provider-sdk](https://github.com/useMagicMtn/provider-sdk). MagicMtn owns the harness contracts in `core/contracts` and the canonical image lock in `core/data`.
 
-To upgrade the SDK, set both SDK dependencies in the workspace `Cargo.toml` to the same full commit SHA. Run `cargo check --workspace` and `CARGO_BAZEL_REPIN=1 bazel test //...`, then review both lockfiles. To build Registry packages, check out the same revision in `../provider-sdk` alongside the provider repositories.
+### Build a standalone provider
+
+From your provider’s Cargo project, add the published crates. [magicmtn-sdk](https://docs.rs/magicmtn-sdk/) defines the backend traits and [magicmtn-provider-framework](https://docs.rs/magicmtn-provider-framework/) runs the provider.
+
+```sh
+cargo add magicmtn-sdk magicmtn-provider-framework
+```
+
+### Upgrade the engine’s SDK dependencies
+
+Check the dependency sources in the [workspace manifest](Cargo.toml). The engine pins both crates to the same Git revision. To upgrade that pin, set both `rev` values to the same full commit SHA. For Registry package builds, check out that revision in `../provider-sdk` alongside the provider repositories.
+
+For a workspace using crates.io, update both version requirements together in `[workspace.dependencies]`. To refresh the lockfile within those requirements, run `cargo update -p magicmtn-sdk -p magicmtn-provider-framework`. Check that both lockfile entries have registry sources and checksums.
+
+After either upgrade, run `cargo check --workspace` and `CARGO_BAZEL_REPIN=1 bazel test //...`, then review the Cargo and Bazel lockfile changes.
 
 ## Build and test
 
