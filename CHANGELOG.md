@@ -2,6 +2,13 @@
 
 User-visible changes grouped by CLI release, newest first. Dates are publication dates in UTC.
 
+## [1.6.0](https://github.com/useMagicMtn/magicmtn/releases/tag/v1.6.0) - 2026-12-16
+
+- Install providers that declare computer egress capabilities, including E2B 0.3.0.
+- Choose a private HTTPS provider registry with `MAGICMTN_PROVIDER_REGISTRY_URL` and optionally trust its CA with `MAGICMTN_PROVIDER_REGISTRY_CA_FILE`.
+- Use `magic computer new --restricted` or `--unrestricted` to request internet access within your workspace policy.
+- Serve a shared workspace with `magic server start --auth-config PATH` and recover an account from the host with `magic login --recover EMAIL`.
+
 ## [1.5.0](https://github.com/useMagicMtn/magicmtn/releases/tag/v1.5.0) - 2026-12-10
 
 - Select a computer's operating system, CPU, memory, and disk with `magic computer new --os linux --vcpu 2 --ram 4 --disk 20`.
