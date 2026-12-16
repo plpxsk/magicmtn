@@ -106,7 +106,6 @@ def main():
         if name in ('aws', 'baseten', 'gcp', 'modal'):
             build_linux(name, ['x86_64', 'aarch64'])
     build_linux('firecracker', ['x86_64', 'aarch64'])
-    build_linux('nvx', ['x86_64'])
     print(OUT)
 
 

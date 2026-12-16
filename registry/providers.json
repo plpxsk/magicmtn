@@ -44,13 +44,6 @@
       ]
     },
     {
-      "name": "nvx",
-      "description": "Run bounded commands in local Linux microVM sandboxes with Microsoft NVX.",
-      "platforms": [
-        "linux-x86_64"
-      ]
-    },
-    {
       "name": "microsoft-mxc",
       "description": "Run local commands in isolated workspaces with Microsoft MXC.",
       "platforms": [

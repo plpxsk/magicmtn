@@ -79,52 +79,6 @@ Each sandbox receives a separate writable disk copy and reserves one network slo
 
 This provider launches Firecracker as the runner user; it does not configure Firecracker's jailer. Use it for personal local workloads, and follow upstream's jailer guidance before designing a shared host service.
 
-## Linux: Microsoft NVX
-
-Use [Microsoft NVX](https://github.com/microsoft/nvx) to run bounded commands in local microVMs on x86-64 Linux. Follow NVX's [setup guide](https://github.com/microsoft/nvx/blob/dev/doc/setup.md) to install `nvx-rs`, OpenVMM, the kernel, and the Alpine control initramfs. Install Python 3.9+ and grant the runner access to `/dev/kvm`, or `/dev/mshv` for an MSHV installation.
-
-Prepare an EROFS distro layer containing `/bin/sh`, your tools, and a non-root user, plus a compatible preformatted ext4 scratch template. Record the EROFS filesystem UUID. Follow the provider's [image preparation and compatibility instructions](https://github.com/useMagicMtn/provider-nvx/blob/main/CONTRIBUTING.md#host-and-guest-configuration).
-
-Install the adapter:
-
-```sh
-magic provider install nvx
-```
-
-Create a private configuration file such as `~/.config/magicmtn/nvx.json`. Replace the paths and UUID with your prepared resources:
-
-```json
-{
-  "nvx": "/opt/nvx/bin/nvx-rs",
-  "artifact_root": "/opt/nvx",
-  "state_dir": "/home/alice/.local/share/magicmtn/nvx",
-  "hypervisor": "kvm",
-  "memory_mib": 2048,
-  "workload_user": "65534:65534",
-  "network": "none",
-  "images": {
-    "default-v1": {
-      "distro": "/home/alice/vms/canonical.erofs",
-      "distro_uuid": "11111111-1111-1111-1111-111111111111",
-      "scratch": "/home/alice/vms/scratch-template.ext4"
-    }
-  }
-}
-```
-
-Configure the runner environment. Replace the digest placeholder with the exact SHA-256 digest of the image whose software you prepared in the distro layer:
-
-```sh
-export MAGICMTN_NVX_CONFIG="$HOME/.config/magicmtn/nvx.json"
-export MAGICMTN_NVX_IMAGES='{"registry.example/canonical@sha256:REPLACE_WITH_DIGEST":"default-v1"}'
-```
-
-Each sandbox receives a private writable scratch copy. Commands run as the configured non-root user; ensure that user exists in the distro and can write its workspace. Set `"network": "outbound"` to allow outbound networking through NVX while keeping ingress and host-loopback access denied.
-
-Use this provider for bounded command workloads. Files persist between commands, but NVX ends background processes when their execution ends. For Pi sessions that launch a persistent background sandbox agent, choose a provider that supports that process lifetime, such as Firecracker.
-
-Keep the state directory and NVX installation available across runner restarts. Terminate sandboxes to stop their VM and release their scratch copy. If cleanup fails, resolve the reported problem and retry termination; retain the state and disk until NVX confirms that the VM has stopped.
-
 ## Existing local runner connections
 
 Run `magic-provider-runner` with your saved catalog and credentials. Keep it running while using or deleting local sandboxes.
