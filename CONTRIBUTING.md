@@ -18,11 +18,15 @@ cargo add magicmtn-sdk magicmtn-provider-framework
 
 ### Upgrade the engine’s SDK dependencies
 
-Check the dependency sources in the [workspace manifest](Cargo.toml). The engine pins both crates to the same Git revision. To upgrade that pin, set both `rev` values to the same full commit SHA. For Registry package builds, check out that revision in `../provider-sdk` alongside the provider repositories.
+Check the dependency sources in the [workspace manifest](Cargo.toml). The engine pins both crates to the same Git revision. To upgrade that pin, set both `rev` values to the same full commit SHA.
 
 For a workspace using crates.io, update both version requirements together in `[workspace.dependencies]`. To refresh the lockfile within those requirements, run `cargo update -p magicmtn-sdk -p magicmtn-provider-framework`. Check that both lockfile entries have registry sources and checksums.
 
 After either upgrade, run `cargo check --workspace` and `CARGO_BAZEL_REPIN=1 bazel test //...`, then review the Cargo and Bazel lockfile changes.
+
+### Build Registry packages
+
+Place each provider checkout in `../provider-NAME` and run `python3 scripts/build-provider-registry.py`. The builder uses each provider’s `Cargo.lock` and ignores local Cargo overrides. For providers that lock the SDK as path dependencies, place the SDK revision from their `SDK_REVISION` in `../provider-sdk`.
 
 ## Build and test
 
