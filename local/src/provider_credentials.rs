@@ -570,12 +570,8 @@ done
         registry.shutdown().await;
     }
 
-    #[tokio::test]
-    async fn configuration_is_bound_to_account_and_survives_restart() {
-        let directory = tempfile::tempdir().unwrap();
-        let root = directory.path();
+    fn install_setup_fixture(root: &std::path::Path) {
         let providers = root.join("providers");
-        let registry = Registry::new(providers.clone()).unwrap();
         let release = providers.join("fixture/1.0.0");
         fs::create_dir_all(&release).unwrap();
         let manifest = ProviderManifest {
@@ -592,13 +588,22 @@ done
                 ])
                 .with_egress();
                 capabilities.setup = Some(magicmtn_sdk::provider_setup::SetupSpec {
-                    options: [(
-                        "state_directory".into(),
-                        magicmtn_sdk::provider_setup::ConfigurationOption {
-                            description: "Persistent provider state".into(),
-                            default: None,
-                        },
-                    )]
+                    options: [
+                        (
+                            "secret_bindings".into(),
+                            magicmtn_sdk::provider_setup::ConfigurationOption {
+                                description: "Workload secret bindings".into(),
+                                default: None,
+                            },
+                        ),
+                        (
+                            "state_directory".into(),
+                            magicmtn_sdk::provider_setup::ConfigurationOption {
+                                description: "Persistent provider state".into(),
+                                default: None,
+                            },
+                        ),
+                    ]
                     .into(),
                 });
                 capabilities
@@ -626,8 +631,8 @@ while IFS= read -r frame; do
     case "$frame" in
       *'"name":"provider_configure"'*)
         case "$frame" in *'"state_directory":"__STATE_ROOT__/'*) ;; *) exit 1 ;; esac
-        printf 'setup\n' >> '__SETUP_LOG__'; reply "$id" '{"kind":"configured_connection","value":{"account":"'"$account"'","configuration":{"MAGICMTN_FIXTURE_APP_ID":"app-a"}}}' ;;
-      *'"name":"sandbox_create"'*) reply "$id" '{"kind":"sandbox","value":{"provider_id":"account-a-sandbox","status":"running","create_time_ms":null,"metadata":null}}' ;;
+        printf 'setup\n' >> '__SETUP_LOG__'; reply "$id" '{"kind":"configured_connection","value":{"account":"'"$account"'","configuration":{"MAGICMTN_FIXTURE_APP_ID":"app-a","MAGICMTN_FIXTURE_SECRET_BINDINGS":"{\"alpha\":{},\"beta\":{}}"}}}' ;;
+      *'"name":"sandbox_create"'*) reply "$id" '{"kind":"sandbox","value":{"provider_id":"account-a-sandbox'"${MAGICMTN_SANDBOX_SECRET_BINDING:+-$MAGICMTN_SANDBOX_SECRET_BINDING}"'","status":"running","create_time_ms":null,"metadata":null}}' ;;
       *'"name":"sandbox_exec_bounded"'*) reply "$id" '{"kind":"exec","value":{"stdout":"'"$version"'","stderr":"","exit_code":0,"elapsed_ms":0,"timed_out":false,"truncated":false}}' ;;
       *) exit 1 ;;
     esac
@@ -649,6 +654,123 @@ done
             "registry":"registry-fixture", "pin":{"name":"fixture","version":"1.0.0","sha256":digest},
             "archive_sha256":"a".repeat(64)
         }).to_string()).unwrap();
+    }
+
+    #[cfg(feature = "postgres-tests")]
+    #[sqlx::test(migrations = false)]
+    async fn postgres_host_reopens_bound_machines(pool: sqlx::PgPool) {
+        use tokio::sync::oneshot;
+
+        let deployment = tempfile::tempdir().unwrap();
+        let root = deployment.path().canonicalize().unwrap();
+        install_setup_fixture(&root);
+        let mut url = reqwest::Url::parse(&std::env::var("DATABASE_URL").unwrap()).unwrap();
+        url.set_path(pool.connect_options().get_database().unwrap());
+        fs::write(root.join("database-url"), url.as_str()).unwrap();
+        let credential = json!({"TOKEN":"account-a-v1"});
+        fs::write(root.join("credential"), credential.to_string()).unwrap();
+        let config = root.join("auth.toml");
+        fs::write(
+            &config,
+            format!(
+                r#"origin = "https://workspace.example"
+database_url_file = "{0}/database-url"
+[postgres_sandboxes]
+default_image = "runner"
+[postgres_sandboxes.providers.fixture]
+credential_file = "{0}/credential"
+[postgres_sandboxes.providers.fixture.options]
+state_directory = "{0}/provider-state/fixture"
+"#,
+                root.display()
+            ),
+        )
+        .unwrap();
+        let client = reqwest::Client::new();
+        let create =
+            json!({"provider":"fixture","secret_binding":"alpha","idempotency_key":Uuid::new_v4()});
+        for boot in 0..2 {
+            let host = tempfile::tempdir().unwrap();
+            let options = crate::Options {
+                bind: "127.0.0.1:0".parse().unwrap(),
+                ui_bind: "127.0.0.1:0".parse().unwrap(),
+                directory: host.path().to_owned(),
+                provider_directory: root.join("providers"),
+                configuration: None,
+                ttl_seconds: 300,
+                network: None,
+            };
+            let (ready, started) = oneshot::channel();
+            let server = tokio::spawn(crate::serve(options, Some(config.clone()), move || {
+                ready.send(()).unwrap();
+                Ok(())
+            }));
+            if started.await.is_err() {
+                panic!("startup failed: {:?}", server.await);
+            }
+            let info = crate::connection(host.path()).unwrap();
+            let request = |method, path: &str| {
+                client
+                    .request(method, format!("{}{path}", info.url))
+                    .bearer_auth(&info.token)
+            };
+            let setup = "/v1/providers/fixture/configure";
+            if boot == 0 {
+                let malformed = request(reqwest::Method::PUT, setup)
+                    .json(&json!({"credential":{"TOKEN":"account-a-v1"}, "unexpected":true}))
+                    .send()
+                    .await
+                    .unwrap();
+                assert_eq!(malformed.status(), StatusCode::BAD_REQUEST);
+                for (token, expected) in [("different", 400), ("account-a-v1", 200)] {
+                    let response = request(reqwest::Method::PUT, setup)
+                        .json(&json!({"credential":{"TOKEN":token}}))
+                        .send()
+                        .await
+                        .unwrap();
+                    assert_eq!(response.status().as_u16(), expected);
+                }
+            }
+            request(reqwest::Method::POST, "/v1/providers/fixture/verify")
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap();
+            let record: serde_json::Value = request(reqwest::Method::POST, "/v1/sandboxes")
+                .json(&create)
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            assert_eq!(record["id"], create["idempotency_key"]);
+            assert_eq!(record["provider_id"], "account-a-sandbox-alpha");
+            assert_eq!(record["template"], "image:runner");
+            request(reqwest::Method::POST, "/shutdown")
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap();
+            server.await.unwrap().unwrap();
+        }
+        assert_eq!(
+            fs::read_to_string(root.join("setup-calls")).unwrap(),
+            "setup\nsetup\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn configuration_is_bound_to_account_and_survives_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let providers = root.join("providers");
+        let registry = Registry::new(providers.clone()).unwrap();
+        install_setup_fixture(root);
         let database = Database::open(&root.join("local.sqlite")).await.unwrap();
         database.bootstrap(&registry).await.unwrap();
         let build_router =
@@ -746,6 +868,30 @@ done
             .await
             .0,
             StatusCode::OK
+        );
+        for name in ["alpha", "beta"] {
+            let mut bound = create.clone();
+            bound["idempotency_key"] = json!(Uuid::new_v4());
+            bound["secret_binding"] = json!(name);
+            let (status, result) =
+                request(&app, "POST", "/v1/sandboxes", bound.clone(), true).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(result["provider_id"], format!("account-a-sandbox-{name}"));
+            let (_, retried) = request(&app, "POST", "/v1/sandboxes", bound.clone(), true).await;
+            assert_eq!(retried["id"], result["id"]);
+            bound["secret_binding"] = json!(if name == "alpha" { "beta" } else { "alpha" });
+            assert_eq!(
+                request(&app, "POST", "/v1/sandboxes", bound, true).await.0,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        let mut unknown = create.clone();
+        unknown["secret_binding"] = json!("unknown");
+        assert_eq!(
+            request(&app, "POST", "/v1/sandboxes", unknown, true)
+                .await
+                .0,
+            StatusCode::BAD_REQUEST
         );
         let configured = database.binding(None, None, "fixture").await.unwrap();
         assert_eq!(configured.configuration["MAGICMTN_FIXTURE_APP_ID"], "app-a");
