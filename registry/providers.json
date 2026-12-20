@@ -27,6 +27,15 @@
       ]
     },
     {
+      "name": "capsulate",
+      "description": "Run Linux computers as Capsulate KVM virtual machines. Community provider maintained by Capsulate.",
+      "platforms": [
+        "macos-aarch64",
+        "linux-x86_64",
+        "linux-aarch64"
+      ]
+    },
+    {
       "name": "e2b",
       "description": "Run Linux computers from E2B templates and chat with a model hosted in a separate E2B sandbox.",
       "platforms": [
