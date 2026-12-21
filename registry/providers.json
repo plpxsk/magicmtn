@@ -18,6 +18,33 @@
       ]
     },
     {
+      "name": "baseten",
+      "description": "Run chat and function calls with Baseten Model APIs and manage dedicated inference deployments.",
+      "platforms": [
+        "macos-aarch64",
+        "linux-x86_64",
+        "linux-aarch64"
+      ]
+    },
+    {
+      "name": "capsulate",
+      "description": "Run Linux computers as Capsulate KVM virtual machines. Community provider maintained by Capsulate.",
+      "platforms": [
+        "macos-aarch64",
+        "linux-x86_64",
+        "linux-aarch64"
+      ]
+    },
+    {
+      "name": "e2b",
+      "description": "Run Linux computers from E2B templates and chat with a model hosted in a separate E2B sandbox.",
+      "platforms": [
+        "macos-aarch64",
+        "linux-x86_64",
+        "linux-aarch64"
+      ]
+    },
+    {
       "name": "firecracker",
       "description": "Run local Linux microVM sandboxes with Firecracker.",
       "platforms": [
@@ -32,13 +59,6 @@
         "macos-aarch64",
         "linux-x86_64",
         "linux-aarch64"
-      ]
-    },
-    {
-      "name": "nvx",
-      "description": "Run bounded commands in local Linux microVM sandboxes with Microsoft NVX.",
-      "platforms": [
-        "linux-x86_64"
       ]
     },
     {

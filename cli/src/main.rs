@@ -1,6 +1,7 @@
 use anyhow::{bail, Context, Result};
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use clap_complete::Shell;
+use magicmtn_local::{Quantity, Wildcard};
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -21,7 +22,7 @@ mod opencode;
 mod pi;
 mod provider_registry;
 mod release;
-mod sandbox_scp;
+mod sandbox_cp;
 mod sandbox_shell;
 mod telemetry;
 mod uninstall;
@@ -46,13 +47,9 @@ struct Cli {
 
 impl Cli {
     fn target(&self) -> Result<mode::Selection> {
-        let cloud = matches!(
+        let signing_in_or_out = matches!(
             self.command,
             Some(Commands::Login { .. } | Commands::Logout)
-        );
-        anyhow::ensure!(
-            !cloud || !self.local,
-            "Cloud login and logout use the Cloud server; omit --local"
         );
         if self.local {
             let directory = if std::env::var_os("MAGICMTN_LOCAL_DIRECTORY").is_some()
@@ -71,7 +68,10 @@ impl Cli {
                 server: server.clone(),
             });
         }
-        if cloud {
+        if signing_in_or_out {
+            if let Some(directory) = mode::running_directory()? {
+                return Ok(mode::Selection::Local { directory });
+            }
             if cfg!(feature = "development-server") && mode::selected()?.is_none() {
                 return Ok(mode::Selection::Cloud {
                     server: mode::default_server().to_owned(),
@@ -111,7 +111,7 @@ fn cloud_is_default_and_server_selection_is_explicit() {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Run the single-user MagicMtn server on this machine
+    /// Run a local or shared MagicMtn server on this machine
     #[command(display_order = 8)]
     Server {
         #[command(subcommand)]
@@ -132,14 +132,17 @@ enum Commands {
     /// Update magic to the latest public release
     #[command(display_order = 6)]
     Update,
-    /// Sign in through the MagicMtn web app
+    /// Open the running local dashboard or sign in to the remote server
     #[command(display_order = 0)]
     Login {
         /// Application initiating the browser sign-in
         #[arg(long, value_parser = ["cli", "pi"], default_value = "cli")]
         client: String,
+        /// Issue a password reset link from the workspace host
+        #[arg(long, value_name = "EMAIL")]
+        recover: Option<String>,
     },
-    /// Revoke the saved CLI session and sign out
+    /// Revoke local dashboard sessions or sign out of the remote server
     #[command(display_order = 1001)]
     Logout,
     /// Show your signed-in account
@@ -225,6 +228,9 @@ enum ServerCommands {
         /// Read server settings from this TOML file (default: ./magicmtn.toml)
         #[arg(long, value_name = "PATH")]
         config: Option<PathBuf>,
+        /// Serve a shared workspace behind HTTPS using this authentication configuration
+        #[arg(long, value_name = "PATH")]
+        auth_config: Option<PathBuf>,
         #[arg(long, default_value = "127.0.0.1:1924")]
         bind: std::net::SocketAddr,
         /// Loopback address for the web dashboard
@@ -270,7 +276,7 @@ enum ProviderCommands {
     },
 }
 
-fn parse_quantity(value: &str) -> Result<serde_json::Value, String> {
+fn parse_quantity(value: &str) -> Result<Quantity, String> {
     let number = |s: &str| {
         s.parse::<u32>()
             .ok()
@@ -278,36 +284,48 @@ fn parse_quantity(value: &str) -> Result<serde_json::Value, String> {
             .ok_or_else(|| "expected a positive integer".to_owned())
     };
     if value == "any" {
-        return Ok(json!("any"));
+        return Ok(Quantity::Any(Wildcard::Any));
     }
     if let Some((lo, hi)) = value.split_once("..") {
         let (lo, hi) = (number(lo)?, number(hi)?);
         if lo > hi {
             return Err("range endpoints must be ordered".into());
         }
-        return Ok(json!([lo, hi]));
+        return Ok(Quantity::Range([lo, hi]));
     }
-    Ok(json!(number(value)?))
+    Ok(Quantity::Exact(number(value)?))
 }
 
 #[derive(Subcommand)]
 enum ComputerCommands {
     /// Create a managed computer, or use an explicit provider image
     New {
+        /// Restrict internet access to authorized services and selected package registries
+        #[arg(long)]
+        restricted: bool,
+        /// Request unrestricted internet access where the workspace permits it
+        #[arg(long, conflicts_with = "restricted")]
+        unrestricted: bool,
+        /// Allow HTTPS registry access on a restricted computer (comma-separated)
+        #[arg(long, requires = "restricted", value_delimiter = ',')]
+        packages: Vec<String>,
         /// Guest operating system
         #[arg(long, value_parser = ["linux","windows","macos"], default_value="linux")]
         os: String,
         /// RAM in GiB, an inclusive range such as 4..8, or any
         #[arg(long, default_value="1", value_parser=parse_quantity)]
-        ram: serde_json::Value,
+        ram: Quantity,
         /// vCPU count, inclusive range, or any
         #[arg(long, default_value="1", value_parser=parse_quantity)]
-        vcpu: serde_json::Value,
+        vcpu: Quantity,
         /// Minimum disk in GiB, inclusive range, or any (5–100 GiB provisioned)
         #[arg(long, default_value="10", value_parser=parse_quantity)]
-        disk: serde_json::Value,
+        disk: Quantity,
         #[arg(long)]
         image: Option<String>,
+        /// Load a workload secret binding configured for the provider connection
+        #[arg(long)]
+        secret_binding: Option<String>,
         /// Select a MagicMtn inference model (defaults to your saved Pi preference)
         #[arg(long, conflicts_with_all = ["image", "pi_connection"])]
         model: Option<uuid::Uuid>,
@@ -331,8 +349,13 @@ enum ComputerCommands {
     },
     /// Open an interactive shell; exit returns to your terminal
     Ssh { id: String },
-    /// Copy a local file into the computer's default working directory
-    Scp { id: String, file: PathBuf },
+    /// Copy a file to or from a computer
+    Cp {
+        /// Computer ID for uploads, or ID:PATH for downloads
+        source: String,
+        /// Local file to upload, or download destination (defaults to ./<filename>)
+        destination: Option<PathBuf>,
+    },
     /// List active computers, including those created by agent sessions
     List {
         /// Include all computers regardless of status
@@ -590,11 +613,18 @@ fn confirm_shell_setup(prompt: &str) -> Result<bool> {
     ))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Deployment {
+    Local,
+    SelfHosted,
+    Cloud,
+}
+
 struct Api {
     client: reqwest::Client,
     base: reqwest::Url,
     token: Option<String>,
-    local: bool,
+    deployment: Deployment,
 }
 fn http_client() -> Result<reqwest::Client> {
     Ok(http_client_builder()?.build()?)
@@ -621,6 +651,13 @@ fn http_client_builder() -> Result<reqwest::ClientBuilder> {
     Ok(builder)
 }
 impl Api {
+    fn is_local(&self) -> bool {
+        self.deployment == Deployment::Local
+    }
+    fn standalone(&self) -> bool {
+        self.deployment != Deployment::Cloud
+    }
+
     fn new(base: &str) -> Result<Self> {
         let base = reqwest::Url::parse(&format!("{}/", base.trim_end_matches('/')))?;
         anyhow::ensure!(
@@ -635,7 +672,7 @@ impl Api {
             client: http_client()?,
             base,
             token: None,
-            local: false,
+            deployment: Deployment::Cloud,
         })
     }
     fn authenticated(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
@@ -664,20 +701,20 @@ impl Api {
         for (name, value) in headers {
             request = request.header(*name, *value);
         }
-        if self.local && path.starts_with("v1/images/") && path.ends_with("/prepare") {
+        if self.is_local() && path.starts_with("v1/images/") && path.ends_with("/prepare") {
             request = request.timeout(std::time::Duration::from_secs(1800));
         }
         if let Some(body) = body {
             request = request.json(&body);
         }
-        let response = request.send().await.context(if self.local {
+        let response = request.send().await.context(if self.is_local() {
             "could not reach the local MagicMtn server; run `magic server start` and retry"
         } else {
             "could not reach MagicMtn server"
         })?;
         let status = response.status();
         if status == reqwest::StatusCode::UNAUTHORIZED {
-            if self.local {
+            if self.is_local() {
                 bail!("local server rejected its private credential; restart the local server and retry");
             }
             bail!("not signed in or session expired; run `magic login` for this server");
@@ -759,6 +796,7 @@ async fn run(mut cli: Cli) -> Result<()> {
         return match command {
             ServerCommands::Start {
                 config,
+                auth_config,
                 bind,
                 ui_bind,
                 ttl_seconds,
@@ -770,7 +808,7 @@ async fn run(mut cli: Cli) -> Result<()> {
                 let directory = std::path::absolute(magicmtn_local::directory()?)?;
                 let mut running = mode::server()?;
                 drop(transition);
-                magicmtn_local::run_with_ready(
+                magicmtn_local::serve(
                     magicmtn_local::Options {
                         configuration: config,
                         bind,
@@ -780,6 +818,7 @@ async fn run(mut cli: Cli) -> Result<()> {
                         directory: directory.clone(),
                         provider_directory: configuration::directory()?.join("providers"),
                     },
+                    auth_config,
                     || {
                         mode::ready(&mut running, &directory)?;
                         mode::select(&mode::Selection::Local { directory })
@@ -894,8 +933,8 @@ async fn run(mut cli: Cli) -> Result<()> {
         );
     }
     let mut api = Api::new(&server_url)?;
-    api.local = local;
     if let Some(directory) = local_directory {
+        api.deployment = Deployment::Local;
         let info = magicmtn_local::connection(&directory)?;
         let url = reqwest::Url::parse(&info.url)?;
         anyhow::ensure!(
@@ -909,12 +948,12 @@ async fn run(mut cli: Cli) -> Result<()> {
         );
         api.token = Some(info.token);
     } else if !matches!(command, Commands::Login { .. }) {
-        api.token = authentication::Credentials::new()?.load(&api.base)?;
+        authentication::Credentials::new()?.apply(&mut api)?;
     }
     match command {
         Commands::Images {
             command: ImageCommands::List { format },
-        } => return images::list_cloud(&api, format).await,
+        } => return images::list_remote(&api, format).await,
         Commands::Images {
             command: ImageCommands::Prepare { name, provider },
         } => return images::prepare(&api, &name, &provider).await,
@@ -952,7 +991,46 @@ async fn run(mut cli: Cli) -> Result<()> {
             )
             .await;
         }
-        Commands::Login { client } => return authentication::login(&api, &client).await,
+        Commands::Login { recover, .. } if local => {
+            use std::io::IsTerminal;
+            let response = if let Some(email) = recover {
+                api.request(
+                    reqwest::Method::POST,
+                    "dashboard/recover",
+                    Some(json!({"email":email})),
+                )
+                .await?
+            } else {
+                api.request(reqwest::Method::POST, "dashboard/login", None)
+                    .await?
+            };
+            let url =
+                reqwest::Url::parse(response["url"].as_str().context("missing dashboard link")?)?;
+            anyhow::ensure!(
+                url.scheme() == "https"
+                    || url.scheme() == "http"
+                        && url.host_str().is_some_and(|h| h.ends_with(".localhost")
+                            || h.trim_matches(['[', ']'])
+                                .parse::<std::net::IpAddr>()
+                                .is_ok_and(|ip| ip.is_loopback())),
+                "invalid local dashboard link"
+            );
+            println!("{url}");
+            if std::io::stdout().is_terminal() && std::env::var_os("SSH_CONNECTION").is_none() {
+                let _ = authentication::open_browser(&url);
+            }
+            return Ok(());
+        }
+        Commands::Logout if local => {
+            api.request(reqwest::Method::POST, "dashboard/logout", None)
+                .await?;
+            println!("Signed out of all local dashboard sessions.");
+            return Ok(());
+        }
+        Commands::Login {
+            recover: Some(_), ..
+        } => bail!("password recovery requires a running local workspace host"),
+        Commands::Login { client, .. } => return authentication::login(&api, &client).await,
         Commands::Logout => return authentication::logout(&api).await,
         Commands::Whoami => {
             if local {
@@ -974,6 +1052,10 @@ async fn run(mut cli: Cli) -> Result<()> {
     use reqwest::Method;
     match command {
         ComputerCommands::New {
+            secret_binding,
+            restricted,
+            unrestricted,
+            packages,
             os,
             ram,
             vcpu,
@@ -985,16 +1067,17 @@ async fn run(mut cli: Cli) -> Result<()> {
             connection,
             notes,
         } => {
+            let standalone = api.standalone();
             anyhow::ensure!(
-                !local || (model.is_none() && pi_connection.is_none()),
-                "local sandboxes use the agent's own inference; omit --model and --pi-connection"
+                !standalone || (model.is_none() && pi_connection.is_none()),
+                "standalone sandboxes use the agent's own inference; omit --model and --pi-connection"
             );
             anyhow::ensure!(
-                local || image.is_some() || (provider.is_none() && notes.is_none()),
+                standalone || image.is_some() || (provider.is_none() && notes.is_none()),
                 "--provider and --notes require --image on the Cloud server"
             );
             let key = uuid::Uuid::new_v4();
-            let (route, mut body) = if local {
+            let (route, mut body) = if standalone {
                 let mut body =
                     json!({"provider":provider.unwrap_or_default(),"idempotency_key":key});
                 if let Some(image) = image {
@@ -1021,6 +1104,18 @@ async fn run(mut cli: Cli) -> Result<()> {
                     ),
                 }
             };
+            if let Some(binding) = secret_binding {
+                anyhow::ensure!(
+                    route == "v1/sandboxes",
+                    "secret bindings require a sandbox launch"
+                );
+                body["secret_binding"] = json!(binding);
+            }
+            if unrestricted {
+                body["network"] = json!({"internet":"unrestricted"});
+            } else if restricted {
+                body["network"] = json!({"internet":"restricted","packages":packages});
+            }
             body["filters"] = json!({"os":os,"ram":ram,"vcpu":vcpu,"disk":disk});
             let result = api.request(Method::POST, route, Some(body)).await?;
             let id = text(&result, "id");
@@ -1054,7 +1149,10 @@ async fn run(mut cli: Cli) -> Result<()> {
                 pi::sandbox_shell(&api, &id).await?;
             }
         }
-        ComputerCommands::Scp { id, file } => sandbox_scp::run(&api, &id, &file).await?,
+        ComputerCommands::Cp {
+            source,
+            destination,
+        } => sandbox_cp::run(&api, &source, destination.as_deref()).await?,
         ComputerCommands::List { all } => {
             let result = api.request(Method::GET, "v1/sandboxes", None).await?;
             let items: Vec<_> = result
@@ -1165,6 +1263,27 @@ fn confirm_sandbox_termination(
 }
 
 #[cfg(test)]
+#[test]
+fn computer_network_flags_require_explicit_restriction() {
+    let base = ["magic", "computer", "new"];
+    assert!(Cli::try_parse_from(
+        base.into_iter()
+            .chain(["--restricted", "--packages", "npm,apt"])
+    )
+    .is_ok());
+    assert!(Cli::try_parse_from(base.into_iter().chain(["--unrestricted"])).is_ok());
+    assert!(
+        Cli::try_parse_from(base.into_iter().chain(["--unrestricted", "--restricted"])).is_err()
+    );
+    assert!(Cli::try_parse_from(base.into_iter().chain(["--packages", "npm"])).is_err());
+    assert!(Cli::try_parse_from(base.into_iter().chain([
+        "--restricted",
+        "--packages",
+        "internal,maven"
+    ]))
+    .is_ok());
+}
+
 #[test]
 fn provider_configuration_accepts_optional_but_not_conflicting_json_sources() {
     let base = ["magic", "provider", "configure", "modal"];
@@ -1367,7 +1486,7 @@ async fn local_requests_never_request_cloud_login() {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mut api = Api::new(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
-    api.local = true;
+    api.deployment = crate::Deployment::Local;
     api.token = Some("local-credential".into());
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let error = api

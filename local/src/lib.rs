@@ -14,14 +14,17 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
 use std::fs::{self, File};
-use std::io::{IsTerminal, Write};
+use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 mod dashboard;
 pub mod images;
+pub use magicmtn_engine::computer_selection::{Quantity, Wildcard};
+pub use magicmtn_engine::sandboxes::network::Network;
 mod pi;
+mod production;
 mod provider_credentials;
 mod shell;
 mod templates;
@@ -229,10 +232,17 @@ pub async fn run(options: Options) -> Result<()> {
 }
 
 pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>) -> Result<()> {
-    let limits = magicmtn_provider_framework::host::configuration::Configuration::load(
+    serve(options, None, ready).await
+}
+
+pub async fn serve(
+    options: Options,
+    auth_config: Option<PathBuf>,
+    ready: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    let config = magicmtn_provider_framework::host::configuration::Configuration::load(
         options.configuration.as_deref(),
-    )?
-    .message_limits()?;
+    )?;
     let _ = tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .try_init();
@@ -250,6 +260,40 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
     );
     let _lock = prepare_directory(&options.directory)?;
     ensure!(std::env::var_os("MAGICMTN_LOCAL_DATABASE_URL").is_none(), "MAGICMTN_LOCAL_DATABASE_URL is set; choose a fresh local directory for SQLite and remove the database URL setting");
+    let marker = options.directory.join("production-auth");
+    ensure!(
+        auth_config.is_some() || !marker.try_exists()?,
+        "this installation requires --auth-config"
+    );
+    let auth = auth_config
+        .as_deref()
+        .map(production::Settings::load)
+        .transpose()?;
+    fs::create_dir_all(&options.provider_directory)?;
+    let provider_lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(options.provider_directory.join(".lock"))?;
+    provider_lock
+        .try_lock_shared()
+        .context("provider store is being modified")?;
+    let registry = Registry::new(options.provider_directory.clone())?.with_configuration(config)?;
+    let auth = match auth {
+        Some(mut settings) => match settings.postgres_sandboxes.take() {
+            Some(deployment) => {
+                return production::postgres::serve(options, settings, deployment, registry, ready)
+                    .await
+            }
+            None => Some(settings),
+        },
+        None => None,
+    };
+    ensure!(
+        !options.directory.join("postgres-sandboxes").exists(),
+        "this installation requires PostgreSQL sandbox storage"
+    );
     let path = options.directory.join("magicmtn.sqlite3");
     // A pre-SQLite installation must be selected explicitly by the operator;
     // never replace its apparent state with a fresh empty database.
@@ -261,17 +305,6 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
     }
-    fs::create_dir_all(&options.provider_directory)?;
-    let provider_lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(options.provider_directory.join(".lock"))?;
-    provider_lock
-        .try_lock_shared()
-        .context("provider store is being modified")?;
-    let registry = Registry::new(options.provider_directory)?.with_message_limits(limits);
     let mut overrides = std::collections::BTreeMap::new();
     if let Some(network) = &options.network {
         overrides.insert(
@@ -297,12 +330,28 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
         .await
         .with_context(|| format!("binding dashboard at {}", options.ui_bind))?;
     let ui_address = ui_listener.local_addr()?;
-    let password = uuid::Uuid::new_v4().simple().to_string();
-    let mut password_file = tempfile::Builder::new()
-        .prefix("dashboard-password-")
-        .tempfile_in(&options.directory)?;
-    writeln!(password_file, "{password}")?;
-    let dashboard = dashboard::router(database.clone(), registry.clone(), &password);
+    let workspace = if let Some(settings) = auth {
+        let host = production::Host::from_settings(settings, database.id, false).await?;
+        if !marker.try_exists()? {
+            File::create_new(&marker)?.sync_all()?;
+        }
+        Some(host)
+    } else {
+        None
+    };
+    let dashboard::Routes {
+        public: dashboard,
+        controls,
+        origin,
+        startup,
+    } = dashboard::assemble(
+        database.clone(),
+        registry.clone(),
+        ui_address,
+        workspace,
+        options.ttl_seconds,
+    )
+    .await?;
     let info = save_connection(
         &options.directory,
         format!("http://{}", listener.local_addr()?),
@@ -344,6 +393,10 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
     )))
     .route("/v1/providers/refresh", refresh)
     .merge(credential_routes)
+    .merge(controls.layer(middleware::from_fn_with_state(
+        Arc::new(info.token.clone()),
+        authenticate,
+    )))
     .merge(image_routes.layer(middleware::from_fn_with_state(
         Arc::new(info.token.clone()),
         authenticate,
@@ -370,15 +423,29 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
     let templates = tokio::spawn(templates::run(database.clone(), registry.clone()));
     let pi_worker = tokio::spawn(pi.run());
     eprintln!("MagicMtn local server listening on {}", info.url);
-    eprintln!("MagicMtn web UI listening on http://{ui_address}");
-    if std::io::stderr().is_terminal() {
-        eprintln!("Dashboard username: magic  Password: {password}");
-    } else {
-        eprintln!(
-            "Dashboard username: magic  Password file: {}",
-            password_file.path().display()
-        );
+    eprintln!("MagicMtn web UI listening on {origin}");
+    if let Some(link) = startup {
+        eprintln!("Sign in within 60 seconds: {link}");
     }
+    eprintln!("Run `magic login` for a fresh dashboard link.");
+    let result = serve_listeners((listener, app), (ui_listener, dashboard), stop, stopped).await;
+    pi_worker.abort();
+    let _ = pi_worker.await;
+    templates.abort();
+    let _ = templates.await;
+    worker.abort();
+    let _ = worker.await;
+    registry.shutdown().await;
+    database.pool.close().await;
+    result.map(|_| ()).context("serving local MagicMtn")
+}
+
+async fn serve_listeners(
+    (listener, app): (tokio::net::TcpListener, Router),
+    (ui_listener, dashboard): (tokio::net::TcpListener, Router),
+    stop: tokio::sync::watch::Sender<bool>,
+    stopped: tokio::sync::watch::Receiver<bool>,
+) -> std::io::Result<()> {
     let mut api_stopped = stopped.clone();
     let mut ui_stopped = stopped;
     let signal = tokio::spawn(async move {
@@ -393,15 +460,7 @@ pub async fn run_with_ready(options: Options, ready: impl FnOnce() -> Result<()>
     });
     let result = tokio::try_join!(async { api.await }, async { ui.await });
     signal.abort();
-    pi_worker.abort();
-    let _ = pi_worker.await;
-    templates.abort();
-    let _ = templates.await;
-    worker.abort();
-    let _ = worker.await;
-    registry.shutdown().await;
-    database.pool.close().await;
-    result.map(|_| ()).context("serving local MagicMtn")
+    result.map(|_| ())
 }
 
 async fn shutdown() {
@@ -437,4 +496,56 @@ async fn invalid_configuration_fails_before_creating_server_state() {
     .await;
     assert!(result.is_err());
     assert!(!state.exists());
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn local_startup_rejects_invalid_lifetimes_networks_and_storage_changes() {
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join("local");
+    let options = |ttl_seconds, network| Options {
+        bind: "127.0.0.1:0".parse().unwrap(),
+        ui_bind: "127.0.0.1:0".parse().unwrap(),
+        directory: state.clone(),
+        provider_directory: root.path().join("providers"),
+        configuration: None,
+        ttl_seconds,
+        network,
+    };
+    for ttl in [0, 86401] {
+        assert!(run(options(ttl, None))
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("lifetime"));
+    }
+    assert!(!state.exists());
+    fs::create_dir(&state).unwrap();
+    let marker = state.join("postgres-sandboxes");
+    fs::write(&marker, "").unwrap();
+    let error = run(options(60, None)).await.unwrap_err();
+    assert!(error.to_string().contains("PostgreSQL"), "{error}");
+    assert!(!state.join("magicmtn.sqlite3").exists());
+    fs::remove_file(marker).unwrap();
+    let error = run(options(60, Some("bad network".into())))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("network name"), "{error}");
+}
+
+#[cfg(test)]
+#[test]
+fn restarting_preserves_a_valid_local_credential_and_rejects_corruption() {
+    let root = tempfile::tempdir().unwrap();
+    let first = save_connection(root.path(), "http://127.0.0.1:8000".into()).unwrap();
+    let mut second = save_connection(root.path(), "http://127.0.0.1:8001".into()).unwrap();
+    assert_eq!(first.token, second.token);
+    assert_ne!(first.url, second.url);
+    second.token = "invalid".into();
+    fs::write(
+        root.path().join("connection.json"),
+        serde_json::to_vec(&second).unwrap(),
+    )
+    .unwrap();
+    assert!(save_connection(root.path(), first.url).is_err());
 }

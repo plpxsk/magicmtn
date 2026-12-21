@@ -11,9 +11,36 @@ use axum::{
     Json, Router,
 };
 use chrono::{DateTime, Utc};
+use magicmtn_sdk::image_registry::Image;
 use serde::Serialize;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
+
+/// The Canonical image release bundled with this version of MagicMtn.
+/// CLI releases embed a new lock only after verifying anonymous registry pulls.
+pub fn canonical(platform: &str) -> anyhow::Result<Image> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Release {
+        repository: String,
+        manifests: std::collections::BTreeMap<String, String>,
+    }
+    let release: Release = serde_json::from_str(include_str!("../data/canonical-image.json"))?;
+    let digest = release
+        .manifests
+        .get(platform)
+        .ok_or_else(|| anyhow::anyhow!("MagicMtn Canonical has no image for {platform}"))?;
+    anyhow::ensure!(
+        digest.strip_prefix("sha256:").is_some_and(
+            |hash| hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+        ),
+        "invalid Canonical image digest"
+    );
+    Ok(Image {
+        repository: release.repository,
+        digest: digest.clone(),
+    })
+}
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct OrganizationImage {
@@ -73,13 +100,10 @@ pub async fn list(pool: &PgPool) -> Result<ImageList, sqlx::Error> {
 
 /// Resolve an enabled selection within the current organization to an immutable
 /// SDK image. A disabled or foreign registration is not a runnable selection.
-pub async fn resolve(
-    pool: &PgPool,
-    id: Uuid,
-) -> Result<Option<magicmtn_sdk::image_registry::Image>, sqlx::Error> {
+pub async fn resolve(pool: &PgPool, id: Uuid) -> Result<Option<Image>, sqlx::Error> {
     let row: Option<(String, String)> = sqlx::query_as("SELECT repository,digest FROM organization_images WHERE organization_id=magicmtn_current_organization() AND id=$1 AND status='enabled'")
         .bind(id).fetch_optional(pool).await?;
-    Ok(row.map(|(repository, digest)| magicmtn_sdk::image_registry::Image { repository, digest }))
+    Ok(row.map(|(repository, digest)| Image { repository, digest }))
 }
 
 #[derive(Clone)]

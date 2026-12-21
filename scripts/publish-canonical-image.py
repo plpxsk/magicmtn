@@ -16,7 +16,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "ghcr.io/usemagicmtn/canonical"
-LOCK = ROOT / "sdk/rust/magicmtn-sdk/src/canonical-image.json"
+LOCK = ROOT / "core/data/canonical-image.json"
 
 
 def run(*args):

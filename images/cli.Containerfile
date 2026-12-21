@@ -11,17 +11,16 @@ WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY release ./release
 COPY cli ./cli
+COPY auth ./auth
 COPY core ./core
 COPY web-ui ./web-ui
 COPY local ./local
 COPY assets ./assets
 COPY runtime ./runtime
-COPY registry ./registry
 COPY scripts/install-public.sh ./scripts/install-public.sh
 COPY tests ./tests
 COPY interfaces/pi ./interfaces/pi
 COPY interfaces/opencode ./interfaces/opencode
-COPY sdk/rust ./sdk/rust
 RUN cargo zigbuild --release --locked --no-default-features -p magicmtn-cli --bin magic \
     --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl \
     && mkdir /out \

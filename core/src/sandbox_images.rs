@@ -1,11 +1,13 @@
 //! The single-user deployment's image catalog and immutable provider preparations.
 use crate::{provider_connections::Binding, sandbox_storage::sqlite::Database};
 use anyhow::{ensure, Context, Result};
-use magicmtn_sdk::image_registry::{canonical, Image, PreparedImage};
+use magicmtn_sdk::image_registry::{Image, PreparedImage};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 pub type Manifests = BTreeMap<String, Image>;
+
+use crate::image_registry::canonical;
 
 pub fn valid_name(name: &str) -> bool {
     !name.is_empty()
@@ -267,6 +269,9 @@ mod tests {
     async fn registration_is_immutable_and_canonical_is_reserved() {
         let (_dir, db, _) = setup().await;
         let images = Manifests::from([("linux/amd64".into(), canonical("linux/amd64").unwrap())]);
+        assert!(add(&db, "my-dev", "example/dev:1", &Manifests::new())
+            .await
+            .is_err());
         add(&db, "my-dev", "example/dev:1", &images).await.unwrap();
         add(&db, "my-dev", "example/dev:1", &images).await.unwrap();
         let mut changed = images.clone();
@@ -348,6 +353,17 @@ mod tests {
     #[tokio::test]
     async fn mismatched_provider_result_is_never_saved() {
         let (_dir, db, binding) = setup().await;
+        let mut image = preparation();
+        image.artifact.clear();
+        assert!(save(&db, "canonical", &binding, &image).await.is_err());
+        let mut image = preparation();
+        image.artifact = "different".into();
+        assert!(save(&db, "canonical", &binding, &image).await.is_err());
+        let mut image = preparation();
+        image
+            .configuration
+            .insert("OTHER_SETTING".into(), "value".into());
+        assert!(save(&db, "canonical", &binding, &image).await.is_err());
         let mut image = preparation();
         image.image.digest = "sha256:".to_owned() + &"d".repeat(64);
         assert!(save(&db, "canonical", &binding, &image).await.is_err());

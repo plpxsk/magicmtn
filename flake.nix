@@ -49,10 +49,9 @@
               ./core
               ./web-ui
               ./local
-              ./sdk/rust
+              ./auth
               ./interfaces/pi
               ./interfaces/opencode
-              ./registry/providers.json
               ./release/cli-trust.json
               ./runtime/errors.js
               ./runtime/error-worker.js
@@ -62,6 +61,7 @@
           };
 
           cargoLock.lockFile = ./Cargo.lock;
+          cargoLock.allowBuiltinFetchGit = true;
           buildNoDefaultFeatures = true;
           cargoBuildFlags = [ "-p" "magicmtn-cli" "--bin" "magic" ];
           cargoTestFlags = [ "-p" "magicmtn-cli" ];

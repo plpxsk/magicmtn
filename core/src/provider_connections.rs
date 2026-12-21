@@ -362,14 +362,14 @@ impl CloudDefaults {
                     )
                 })
                 .collect();
-            if !operations.is_empty() {
+            if release.manifest.capabilities.supports_creation() {
                 sqlx::query("INSERT INTO tenant_compute(id,organization_id,display_name,backend,binding_ref,configuration,capabilities,status) VALUES($1,$2,$3,$4,$5,'{}',$6,'enabled') ON CONFLICT DO NOTHING")
                     .bind(id).bind(workspace).bind(display_name).bind(name)
                     .bind(format!("binding:{reference}"))
                     .bind(json!({"completeness":"partial","operations":operations}))
                     .execute(&mut *tx).await?;
             }
-            if name == "modal" && !operations.is_empty() {
+            if name == "modal" && release.manifest.capabilities.supports_creation() {
                 sqlx::query("INSERT INTO provider_preferences(organization_id,client_kind,sandbox_connection_id) VALUES($1,'default',$2) ON CONFLICT DO NOTHING")
                     .bind(workspace).bind(id).execute(&mut *tx).await?;
             }
@@ -564,12 +564,15 @@ async fn create(
             )
         })
         .collect();
-    if !operations.is_empty() {
+    if release.manifest.capabilities.supports_creation() {
         sqlx::query("INSERT INTO tenant_compute(id,display_name,backend,binding_ref,configuration,capabilities,status) VALUES($1,$2,$3,$4,'{}',$5,$6)")
             .bind(id).bind(&input.display_name).bind(&input.provider).bind(format!("binding:connection:{id}"))
             .bind(json!({"completeness":"partial","operations":operations})).bind(&input.status).execute(&mut *tx).await.map_err(failure)?;
     }
-    if input.provider == "apple-container" && input.status == "enabled" {
+    if input.provider == "apple-container"
+        && input.status == "enabled"
+        && release.manifest.capabilities.supports_creation()
+    {
         sqlx::query("INSERT INTO provider_preferences(organization_id,client_kind,sandbox_connection_id) VALUES($1,'desktop',$2) ON CONFLICT DO NOTHING")
             .bind(row.get::<Uuid,_>("organization_id")).bind(id).execute(&mut *tx).await.map_err(failure)?;
     }
@@ -669,11 +672,12 @@ async fn set_preference(
 pub fn ensure_sandbox(binding: &Binding) -> anyhow::Result<()> {
     use magicmtn_sdk::plugin::SandboxOperation::*;
     ensure!(
-        [Create, ExecBounded, Terminate].iter().all(|op| binding
-            .manifest
-            .capabilities
-            .sandbox_operations
-            .contains(op)),
+        binding.manifest.capabilities.supports_creation()
+            && [ExecBounded, Terminate].iter().all(|op| binding
+                .manifest
+                .capabilities
+                .sandbox_operations
+                .contains(op)),
         "connection cannot execute sandbox sessions"
     );
     Ok(())
@@ -1102,6 +1106,7 @@ pub async fn dispatch_store(
         operation,
         timeout,
         DispatchOptions {
+            secret_binding: None,
             cleanup,
             image: None,
             admission: None,
@@ -1141,6 +1146,7 @@ pub async fn dispatch_prepared_create(
         operation,
         timeout,
         DispatchOptions {
+            secret_binding: None,
             cleanup: false,
             image: Some(image),
             admission: None,
@@ -1150,6 +1156,7 @@ pub async fn dispatch_prepared_create(
 }
 
 pub(crate) struct DispatchOptions<'a> {
+    pub secret_binding: Option<&'a str>,
     pub cleanup: bool,
     pub image: Option<&'a PreparedImage>,
     pub admission: Option<magicmtn_provider_framework::host::CredentialAdmission>,
@@ -1177,6 +1184,7 @@ pub(crate) async fn dispatch_prepared(
         operation,
         timeout,
         DispatchOptions {
+            secret_binding: None,
             cleanup,
             image: None,
             admission,
@@ -1226,6 +1234,14 @@ pub(crate) async fn dispatch_with_image(
         None => admit_credential(registry, binding)?,
     };
     let mut configuration = binding.configuration.clone();
+    configuration.remove("MAGICMTN_SANDBOX_SECRET_BINDING");
+    if let Some(name) = options.secret_binding {
+        ensure!(
+            admitted.is_some(),
+            "secret binding requires scoped provider startup"
+        );
+        configuration.insert("MAGICMTN_SANDBOX_SECRET_BINDING".into(), name.into());
+    }
     if let Some(image) = options.image {
         let (key, value) = prepared_image_configuration(binding, &operation, image)?;
         configuration.insert(key.into(), value);
@@ -1390,7 +1406,7 @@ mod tests {
     #[test]
     fn e2b_template_additions_preserve_pinned_images() {
         let key = "MAGICMTN_E2B_TEMPLATES".to_owned();
-        let saved = BTreeMap::from([(
+        let mut saved = BTreeMap::from([(
             key.clone(),
             json!({"image@sha256:old":"template-old"}).to_string(),
         )]);
@@ -1417,7 +1433,7 @@ mod tests {
             )
             .is_err());
         }
-        assert!(apply_managed_configuration("modal", &mut saved.clone(), &current).is_err());
+        assert!(apply_managed_configuration("modal", &mut saved, &current).is_err());
     }
 
     fn prepared_test_binding() -> Binding {
@@ -1439,7 +1455,8 @@ mod tests {
                     magicmtn_sdk::plugin::SandboxOperation::Create,
                     magicmtn_sdk::plugin::SandboxOperation::ExecBounded,
                     magicmtn_sdk::plugin::SandboxOperation::Terminate,
-                ]),
+                ])
+                .with_egress(),
             },
             configuration: BTreeMap::from([(
                 "MAGICMTN_E2B_TEMPLATES".into(),
@@ -1468,6 +1485,7 @@ mod tests {
         };
         let id = Uuid::new_v4();
         let create = || Operation::SandboxCreate {
+            egress: magicmtn_sdk::computer::EgressPolicy::Unrestricted,
             template: format!("image:{}|{id}", image.reference),
             ttl_seconds: Some(120),
         };
@@ -1509,6 +1527,7 @@ mod tests {
             resource: "verified".into(),
         };
         let operation = Operation::SandboxCreate {
+            egress: magicmtn_sdk::computer::EgressPolicy::Unrestricted,
             template: "image:repo@sha256:old|workspace".into(),
             ttl_seconds: None,
         };
@@ -1518,6 +1537,20 @@ mod tests {
             serde_json::from_str::<Value>(&value).unwrap(),
             json!({"repo@sha256:old": "verified"})
         );
+        for (provider, key) in [
+            ("modal", "MAGICMTN_MODAL_PREPARED_IMAGES"),
+            ("boat", "MAGICMTN_BOAT_SNAPSHOTS"),
+        ] {
+            let mut other = binding.clone();
+            other.pin.name = provider.into();
+            assert_eq!(
+                prepared_image_configuration(&other, &operation, &image).unwrap(),
+                (key, value.clone())
+            );
+        }
+        let mut unsupported = binding.clone();
+        unsupported.pin.name = "fixture".into();
+        assert!(prepared_image_configuration(&unsupported, &operation, &image).is_err());
         image.generation += 1;
         assert!(prepared_image_configuration(&binding, &operation, &image).is_err());
         image.generation = binding.generation;
@@ -1548,7 +1581,8 @@ mod tests {
                     magicmtn_sdk::plugin::SandboxOperation::Create,
                     magicmtn_sdk::plugin::SandboxOperation::ExecBounded,
                     magicmtn_sdk::plugin::SandboxOperation::Terminate,
-                ]),
+                ])
+                .with_egress(),
             },
             configuration: BTreeMap::from([(
                 "MAGICMTN_E2B_TEMPLATES".into(),

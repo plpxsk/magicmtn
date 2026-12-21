@@ -144,7 +144,7 @@ jobs:
           cp dist/bin/magic dist/bin/magic-darwin-arm64
           python3 scripts/cli_release.py notarize --binary dist/bin/magic-darwin-arm64 --receipt dist/bin/notarization.json
           python3 scripts/publish-cli.py --skip-build --channel "$RELEASE_CHANNEL"
-          cp sdk/rust/magicmtn-sdk/src/canonical-image.json dist/public-release/canonical-image.json
+          cp core/data/canonical-image.json dist/public-release/canonical-image.json
       - name: Publish GitHub release notes and download links
         env:
           GH_TOKEN: ${{ github.token }}

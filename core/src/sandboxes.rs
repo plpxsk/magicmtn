@@ -15,6 +15,7 @@ use sqlx::PgPool;
 use std::time::Duration;
 
 use uuid::Uuid;
+pub mod network;
 mod workloads;
 use crate::computer_selection::{Candidate, ComputerEligibleSetElectionDecider, ComputerFilters};
 use crate::provider_connections::Binding;
@@ -53,6 +54,10 @@ pub type PolicyFuture<'a> =
 /// Host policy around shared durable creation. Cloud owns billing and identity;
 /// the local assembly supplies one resource scope and no spending admission.
 pub trait SandboxPolicy: Send + Sync {
+    fn network_default(&self) -> network::Network {
+        network::Network::Unrestricted {}
+    }
+
     /// SQLite hosts explicitly opt into admission without Cloud policy hooks.
     fn admit_local(&self) -> Result<(), ApiError> {
         Err((
@@ -61,6 +66,15 @@ pub trait SandboxPolicy: Send + Sync {
         ))
     }
     fn ttl_seconds(&self, _provider: &str) -> Result<u32, ApiError>;
+    /// Trusted origin for brokered integrations, including template repository clones.
+    fn integrations_origin(&self) -> Option<String> {
+        None
+    }
+
+    /// Read the prior intent and the default template policy in one round trip.
+    fn launch_lookup(&self) -> &'static str {
+        r#"SELECT (SELECT to_jsonb(b) FROM sandboxes b WHERE id=$1), '{"internet":"unrestricted"}'::jsonb"#
+    }
     fn default_template(&self) -> Option<String> {
         None
     }
@@ -126,7 +140,7 @@ pub struct LocalPolicy {
 impl SandboxPolicy for LocalPolicy {
     fn default_template(&self) -> Option<String> {
         let platform = magicmtn_sdk::image_registry::local_platform().ok()?;
-        let image = magicmtn_sdk::image_registry::canonical(platform).ok()?;
+        let image = crate::image_registry::canonical(platform).ok()?;
         Some(format!("image:{}", image.reference()))
     }
     fn admit_local(&self) -> Result<(), ApiError> {
@@ -226,13 +240,55 @@ async fn show(
 #[serde(deny_unknown_fields)]
 pub struct Create {
     #[serde(default)]
+    pub network: Option<network::Network>,
+    #[serde(skip)]
+    pub runtime_origins: Vec<String>,
+    #[serde(default)]
     pub template: String,
     #[serde(default)]
     pub provider: String,
     pub filters: Option<ComputerFilters>,
     pub connection_id: Option<Uuid>,
     pub idempotency_key: Option<Uuid>,
+    pub secret_binding: Option<String>,
     pub notes: Option<String>,
+}
+/// Providers advertising the secret_bindings setup option publish an operator-owned
+/// map of names to native references. Clients may select only a configured name.
+fn validate_secret_binding(binding: &Binding, name: &str) -> Result<(), ApiError> {
+    if name.is_empty()
+        || name.len() > 128
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    {
+        return Err(invalid("invalid secret binding name"));
+    }
+    if binding.runner_id.is_some()
+        || binding.manifest.credential.is_none()
+        || !binding
+            .manifest
+            .capabilities
+            .setup
+            .as_ref()
+            .is_some_and(|setup| setup.options.contains_key("secret_bindings"))
+    {
+        return Err(invalid(
+            "provider connection does not support secret bindings",
+        ));
+    }
+    let key = format!(
+        "MAGICMTN_{}_SECRET_BINDINGS",
+        binding.pin.name.to_ascii_uppercase().replace('-', "_")
+    );
+    let entries = binding
+        .configuration
+        .get(&key)
+        .and_then(|map| serde_json::from_str::<serde_json::Map<String, Value>>(map).ok());
+    if !entries.is_some_and(|entries| entries.contains_key(name)) {
+        return Err(invalid("unknown secret binding for provider connection"));
+    }
+    Ok(())
 }
 async fn create(
     State(s): State<ServiceState>,
@@ -284,6 +340,10 @@ async fn select_computer(
     let mut winner: Option<(Binding, Candidate)> = None;
     for binding in bindings {
         if (!managed && policy.allow_provider(&binding.pin.name).is_err())
+            || body
+                .secret_binding
+                .as_ref()
+                .is_some_and(|name| validate_secret_binding(&binding, name).is_err())
             || crate::provider_connections::ensure_sandbox(&binding).is_err()
             || crate::provider_connections::admit_credential(&s.registry, &binding).is_err()
         {
@@ -395,7 +455,9 @@ pub async fn create_record_with_election(
         if let Some(saved) = s.store.get(id).await.map_err(failed)? {
             let binding = &saved["metadata"]["_magicmtn_connection"];
             let request_template = &saved["metadata"]["_magicmtn_requested_template"];
-            if saved["metadata"]["_magicmtn_filters"] != json!(filters)
+            if saved["metadata"]["_magicmtn_secret_binding"] != json!(body.secret_binding)
+                || !network::matches_saved(&body.network, &saved["metadata"])
+                || saved["metadata"]["_magicmtn_filters"] != json!(filters)
                 || (!body.provider.is_empty() && binding["pin"]["name"] != body.provider)
                 || body
                     .connection_id
@@ -490,8 +552,16 @@ pub async fn create_record_with_election(
     {
         return Err(invalid("notes must be at most 30 characters"));
     }
-    if let Some(saved) = s.store.get(id).await.map_err(failed)? {
-        if saved["metadata"]["_magicmtn_filters"] != json!(body.filters)
+    let (saved, sqlx::types::Json(default_network)): (Option<Value>, sqlx::types::Json<network::Network>) = match &s.store {
+        Store::Postgres(pool) => sqlx::query_as(policy.launch_lookup()).bind(id).fetch_one(pool).await.map_err(failed)?,
+        #[cfg(feature = "sqlite")]
+        Store::Sqlite(db) => sqlx::query_as("SELECT (SELECT record FROM sandboxes WHERE id=?), network FROM workspace_template WHERE singleton=1")
+            .bind(id.to_string()).fetch_one(&db.pool).await.map_err(failed)?,
+    };
+    if let Some(saved) = saved {
+        if saved["metadata"]["_magicmtn_secret_binding"] != json!(body.secret_binding)
+            || !network::matches_saved(&body.network, &saved["metadata"])
+            || saved["metadata"]["_magicmtn_filters"] != json!(body.filters)
             || saved["template"] != body.template
             || saved["metadata"]["_magicmtn_connection"]["connection_id"]
                 != json!(binding.connection_id)
@@ -501,6 +571,21 @@ pub async fn create_record_with_election(
         }
         return Ok(saved);
     }
+    let catalog = s.registry.package_registries();
+    let effective = network::effective(
+        catalog,
+        body.network.clone(),
+        default_network,
+        s.registry
+            .network_default()
+            .cloned()
+            .unwrap_or_else(|| policy.network_default()),
+    )
+    .map_err(invalid)?;
+    if matches!(effective, network::Network::Restricted { .. }) {
+        body.runtime_origins.extend(policy.integrations_origin());
+    }
+    let egress = network::resolve(catalog, &effective, &body.runtime_origins).map_err(invalid)?;
     let scope = format!("sandbox:{id}");
     let admission =
         crate::provider_connections::admit_credential(&s.registry, &binding).map_err(|_| {
@@ -511,6 +596,13 @@ pub async fn create_record_with_election(
         })?;
     let mut metadata =
         json!({"_magicmtn_connection":binding,"_magicmtn_provider":pin,"_magicmtn_scope":scope});
+    if let Some(name) = &body.secret_binding {
+        validate_secret_binding(&binding, name)?;
+        metadata["_magicmtn_secret_binding"] = json!(name);
+    }
+    metadata["_magicmtn_requested_network"] = json!(body.network);
+    metadata["_magicmtn_network"] = json!(effective);
+    metadata["_magicmtn_egress"] = json!(egress);
     if let Some(filters) = body.filters {
         metadata["_magicmtn_filters"] = json!(filters);
         metadata["_magicmtn_allocation"] = json!(allocation);
@@ -592,13 +684,15 @@ pub async fn create_record_with_election(
         &s.registry,
         &binding,
         &scope,
-        match allocation.clone() {
+        match allocation {
             Some(allocation) => Operation::ComputerCreate {
+                egress,
                 template: specification,
                 ttl_seconds,
                 allocation,
             },
             None => Operation::SandboxCreate {
+                egress,
                 template: specification,
                 ttl_seconds: Some(ttl_seconds),
             },
@@ -607,6 +701,7 @@ pub async fn create_record_with_election(
         crate::provider_connections::DispatchOptions {
             cleanup: false,
             image: prepared.as_ref(),
+            secret_binding: body.secret_binding.as_deref(),
             admission,
         },
     )
@@ -634,26 +729,15 @@ pub async fn create_record_with_election(
             }));
         }
     };
-    let mut metadata = sandbox.metadata.take().unwrap_or_else(|| json!({}));
-    if let Some(image) = &prepared {
-        metadata["_magicmtn_prepared_resource"] = json!(image.resource);
+    // Preserve the exact host-owned snapshot already used for admission and recovery.
+    if let Some(Value::Object(fields)) = sandbox.metadata.take() {
+        for (key, value) in fields {
+            if !key.starts_with("_magicmtn_") {
+                metadata[key] = value;
+            }
+        }
     }
-    metadata["_magicmtn_connection"] = json!(binding);
     metadata["provider"] = json!(pin.name);
-    metadata["_magicmtn_provider"] = json!(pin);
-    metadata["_magicmtn_scope"] = json!(scope);
-    if let Some(filters) = body.filters {
-        metadata["_magicmtn_filters"] = json!(filters);
-        metadata["_magicmtn_allocation"] = json!(allocation);
-        metadata["_magicmtn_requested_template"] = json!(requested_template);
-    }
-    #[cfg(feature = "sqlite")]
-    if let Some(name) = &image_selection {
-        metadata["_magicmtn_image_selection"] = json!(name);
-    }
-    if let Some(workspace) = workspace {
-        metadata[snapshot_key] = workspace;
-    }
     sandbox.metadata = Some(metadata);
     s.store.attach(id, &sandbox, false).await.map_err(failed)?;
     s.store

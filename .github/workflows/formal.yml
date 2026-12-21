@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - 'formal/**'
-      - 'sdk/rust/magicmtn-provider-framework/src/host/credentials.rs'
+      - 'Cargo.lock'
       - 'core/src/provider_credentials.rs'
       - 'scripts/check-sandbox-lifecycle.py'
       - 'scripts/formal_model.py'
@@ -18,7 +18,7 @@ on:
   push:
     paths:
       - 'formal/**'
-      - 'sdk/rust/magicmtn-provider-framework/src/host/credentials.rs'
+      - 'Cargo.lock'
       - 'core/src/provider_credentials.rs'
       - 'scripts/check-sandbox-lifecycle.py'
       - 'scripts/formal_model.py'

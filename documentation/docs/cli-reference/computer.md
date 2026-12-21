@@ -14,6 +14,14 @@ Create a Linux computer with 1 vCPU, 1 GiB of RAM, and at least 10 GiB of disk:
 magic computer new
 ```
 
+New MagicMtn Cloud computers start with [restricted internet access](../egress.md). Managed sessions can reach their configured services. Package registries require an explicit grant. Existing computers keep their original network settings.
+
+To allow Alpine and npm downloads, run `magic computer new --restricted --packages apk,npm`. The server accepts [built-in and operator-defined registry names](server.md#package-registries). Use `standard` for the original group of `apt`, `npm`, `pypi`, `cargo`, and `go`.
+
+Registry grants allow HTTPS to specific hosts. Use HTTPS package sources for APT. If a download redirects to a separate host, that host also needs permission.
+
+Use `magic computer new --unrestricted` for general internet access when the [workspace template](../templates.md) permits it. Self-hosted servers use their [configured default](server.md#network-defaults).
+
 The command prints the new sandbox ID to standard output. In Fish, use `read -x` to export it as `devbox`.
 
 ```fish
@@ -53,6 +61,8 @@ magic --local computer new
 ```
 
 Canonical includes Python, Node.js, Pi, Codex, Git, Jujutsu, and GitHub CLI. Its exact digest is saved with the sandbox and retained across restarts. To use a custom image, add `--image alpine:3.24.1`.
+
+In Canonical, npm waits seven days after publication before selecting a new package version by default. Run `npm config get min-release-age` inside the computer to check the cooldown. To change it for a project, set `min-release-age=14` in the project's `.npmrc` for a two-week cooldown.
 
 ## exec
 
@@ -109,17 +119,30 @@ The connection uses MagicMtn's terminal relay. No SSH keys or inbound ports are 
 
 Press **Ctrl+]** to disconnect and leave the shell running. Run the command again to reconnect. Type `exit` to close the shell without terminating the sandbox.
 
-## scp
+## cp
 
-Copy a regular file from this computer into a Cloud sandbox:
+Upload a regular file to a sandbox:
 
 ```sh
-magic computer scp <ID> ./report.csv
+magic computer cp <ID> ./report.csv
 ```
 
-This command is unavailable with the local server.
+The upload keeps its name in the sandbox's working directory, `/computer` for current MagicMtn Canonical images.
 
-The file keeps its name and permissions. The destination is the sandbox's working directory, `/computer` for current MagicMtn Canonical images. An existing file with the same name is replaced after size and checksum checks. The sandbox requires Python 3.
+Download a file to your current directory using its remote path:
+
+```sh
+magic computer cp <ID>:/computer/results.csv
+```
+
+This saves `./results.csv`. To choose a local filename or an existing directory, supply a destination:
+
+```sh
+magic computer cp <ID>:/computer/results.csv ./saved-results.csv
+magic computer cp <ID>:/computer/results.csv ./downloads/
+```
+
+Transfers preserve Unix file permissions and replace an existing destination only after size and checksum checks. The sandbox requires Python 3. Use a full sandbox ID or a unique prefix.
 
 ## terminate
 

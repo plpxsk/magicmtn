@@ -18,6 +18,7 @@ pub enum Commands {
     Call { name: String },
 }
 
+const DEFAULT_CWD: &str = "/computer";
 const FILE_LIMIT: usize = 16 * 1024;
 const MESSAGE_LIMIT: u64 = 1024 * 1024;
 
@@ -39,17 +40,20 @@ fn tools(local: bool) -> Value {
         tool("sandbox_list", "List MagicMtn sandboxes. No files or credentials are copied locally.", json!({}), &[], true, false),
         tool("sandbox_create", "Create a managed sandbox using MagicMtn Canonical and automatic placement. Keep the ID. On uncertainty, inspect that ID instead of creating a replacement.", json!({"idempotency_key":{"type":"string","format":"uuid","description":"Reuse the same UUID when retrying one creation intent; omitted generates a new intent"}}), &[], false, false),
         tool("sandbox_show", "Inspect a sandbox's state and lifetime.", json!({"id":id}), &["id"], true, false),
-        tool("sandbox_exec", "Run a shell command remotely in the sandbox. Each call starts a fresh shell. Inspect exit_code, timed_out and truncated. Never blindly retry a mutating command after a timeout or transport failure.", json!({"id":id,"command":{"type":"string"},"cwd":{"type":"string","description":"Absolute path inside the sandbox. Omit to start in the sandbox root directory."},"timeout_ms":{"type":"integer","minimum":1,"maximum":30000,"default":30000}}), &["id","command"], false, true),
+        tool("sandbox_exec", "Run a shell command remotely in the sandbox. Each call starts a fresh shell. Inspect exit_code, timed_out and truncated. Never blindly retry a mutating command after a timeout or transport failure.", json!({"id":id,"command":{"type":"string"},"cwd":{"type":"string","description":"Absolute path inside the sandbox","default":DEFAULT_CWD},"timeout_ms":{"type":"integer","minimum":1,"maximum":30000,"default":30000}}), &["id","command"], false, true),
         tool("sandbox_read_file", "Read a UTF-8 file inside the sandbox (maximum 16 KiB).", json!({"id":id,"path":path}), &["id","path"], true, false),
         tool("sandbox_write_file", "Write UTF-8 text inside the sandbox (maximum 16 KiB), replacing the file. Parent directories must exist. Does not read any local file.", json!({"id":id,"path":path,"content":{"type":"string"}}), &["id","path","content"], false, true),
         tool("sandbox_terminate", "Delete a sandbox and its files. Only use when the user authorizes deletion.", json!({"id":id}), &["id"], false, true)
     ]);
+    definitions[1]["inputSchema"]["properties"]["network"] = json!({
+        "type":"object","additionalProperties":false,"required":["internet"],
+        "properties":{"internet":{"type":"string","enum":["restricted","unrestricted"]},
+                      "packages":{"type":"array","items":{"type":"string"}}}
+    });
     if local {
         let create = &mut definitions[1];
         create["description"] = json!("Create a sandbox on the local MagicMtn server. Keep its ID and inspect that ID after uncertain results before retrying. Pi and its model credentials stay on your computer.");
         create["inputSchema"]["properties"]["image"] = json!({"type":"string", "description":"Prepared image catalog name, or explicit OCI reference; defaults to canonical"});
-        definitions[3]["inputSchema"]["properties"]["cwd"] = json!({"type":"string","default":"/"});
-        let create = &mut definitions[1];
         create["inputSchema"]["properties"]["provider"] =
             json!({"type":"string", "description":"Installed sandbox provider"});
     }
@@ -97,6 +101,10 @@ fn validate_args(local: bool, name: &str, args: &Value) -> Result<()> {
             Some("integer") => {
                 ensure!(value.as_u64().is_some(), "{key} must be a positive integer")
             }
+            Some("object") if key == "network" => ensure!(
+                serde_json::from_value::<magicmtn_local::Network>(value.clone()).is_ok(),
+                "invalid network policy"
+            ),
             _ => bail!("unsupported argument type"),
         }
     }
@@ -109,10 +117,10 @@ fn validate_args(local: bool, name: &str, args: &Value) -> Result<()> {
     Ok(())
 }
 async fn call(api: &Api, name: &str, args: &Value) -> Result<Value> {
-    validate_args(api.local, name, args)?;
+    validate_args(api.is_local(), name, args)?;
     ensure!(
         api.token.is_some(),
-        if api.local {
+        if api.is_local() {
             "restart the local server to refresh its private connection"
         } else {
             "Run `magic login` in your terminal, then reconnect the MCP server"
@@ -135,7 +143,7 @@ async fn call(api: &Api, name: &str, args: &Value) -> Result<Value> {
                 }
                 None => uuid::Uuid::new_v4(),
             };
-            let (route, body) = if api.local {
+            let (route, mut body) = if api.is_local() {
                 (
                     "v1/sandboxes",
                     crate::images::creation_body(
@@ -150,6 +158,9 @@ async fn call(api: &Api, name: &str, args: &Value) -> Result<Value> {
                     crate::pi::managed_creation_body(api, None, None, key).await?,
                 )
             };
+            if let Some(network) = args.get("network") {
+                body["network"] = network.clone();
+            }
             let record = api.request(Method::POST, route, Some(body)).await
                 .with_context(|| format!("Creation intent {key}; inspect sandbox_show with this ID before retrying. Reuse idempotency_key {key} for the same intent"))?;
             Ok(summary(&record))
@@ -165,7 +176,7 @@ async fn call(api: &Api, name: &str, args: &Value) -> Result<Value> {
                         .await?,
                 )),
                 "sandbox_exec" | "sandbox_read_file" | "sandbox_write_file" => {
-                    let body = if api.local {
+                    let body = if api.is_local() {
                         local_execution(name, args)?
                     } else {
                         execution(name, args)?
@@ -184,7 +195,7 @@ fn execution(name: &str, args: &Value) -> Result<Value> {
             let cwd = args
                 .get("cwd")
                 .and_then(Value::as_str)
-                .unwrap_or("/workspace");
+                .unwrap_or(DEFAULT_CWD);
             ensure!(cwd.starts_with('/'), "cwd must be absolute");
             let timeout = args
                 .get("timeout_ms")
@@ -220,7 +231,7 @@ fn local_execution(name: &str, args: &Value) -> Result<Value> {
     // Reuse the same bounds and argument validation as the Cloud tools.
     let mut validated = args.clone();
     if name == "sandbox_exec" && validated.get("cwd").is_none() {
-        validated["cwd"] = json!("/");
+        validated["cwd"] = json!(DEFAULT_CWD);
     }
     execution(name, &validated)?;
     let (script, arguments) = match name {
@@ -281,7 +292,7 @@ async fn response(api: &Api, request: Value) -> Option<Value> {
             json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"magicmtn","version":env!("CARGO_PKG_VERSION")},"instructions":"Use these tools for remote sandbox work; built-in shell and file tools remain local. Never blindly retry uncertain mutations."})
         }
         "ping" => json!({}),
-        "tools/list" => json!({"tools":tools(api.local)}),
+        "tools/list" => json!({"tools":tools(api.is_local())}),
         "tools/call" => {
             let Some(name) = request["params"]["name"].as_str() else {
                 return Some(error(id, -32602, "tool name required"));
@@ -309,7 +320,7 @@ async fn response(api: &Api, request: Value) -> Option<Value> {
 pub async fn run(api: &Api, command: Commands) -> Result<()> {
     match command {
         Commands::Tools => {
-            println!("{}", tools(api.local));
+            println!("{}", tools(api.is_local()));
             return Ok(());
         }
         Commands::Call { name } => {
@@ -425,9 +436,13 @@ mod tests {
         api.token = Some("test-account-token".into());
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let key = uuid::Uuid::new_v4();
-        let created = call(&api, "sandbox_create", &json!({"idempotency_key":key}))
-            .await
-            .unwrap();
+        let created = call(
+            &api,
+            "sandbox_create",
+            &json!({"idempotency_key":key,"network":{"internet":"restricted","packages":["internal"]}}),
+        )
+        .await
+        .unwrap();
         assert_eq!(created["id"], key.to_string());
         assert!(created.get("metadata").is_none());
         let result = response(&api,json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sandbox_exec","arguments":{"id":"abc","command":"exit 7"}}})).await.unwrap();
@@ -438,6 +453,10 @@ mod tests {
             .contains("remote stdout"));
         let log = requests.lock().unwrap();
         assert_eq!(log[0]["idempotency_key"], key.to_string());
+        assert_eq!(
+            log[0]["network"],
+            json!({"internet":"restricted","packages":["internal"]})
+        );
         assert_eq!(log[0]["model_id"], "33333333-3333-4333-8333-333333333333");
         assert_eq!(log[1]["command"], "python3");
         assert!(log[1]["timeout_ms"].as_u64().unwrap() <= 30_000);
@@ -453,6 +472,7 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
+        assert_eq!(payload["argv"][0], "/computer");
         assert_eq!(payload["argv"][1], "exit 7");
         server.abort();
     }
@@ -512,7 +532,12 @@ mod tests {
         assert_eq!(std::fs::read(&path)?, content.as_bytes());
         let read = local_execution("sandbox_read_file", &json!({"path":path}))?;
         assert_eq!(invoke(&read).stdout, content.as_bytes());
-        let execute = local_execution("sandbox_exec", &json!({"command":"printf local-tools"}))?;
+        let default = local_execution("sandbox_exec", &json!({"command":"pwd"}))?;
+        assert_eq!(default["args"][3], "/computer");
+        let execute = local_execution(
+            "sandbox_exec",
+            &json!({"command":"printf local-tools","cwd":directory.path()}),
+        )?;
         assert_eq!(invoke(&execute).stdout, b"local-tools");
         assert_eq!(
             tools(true)[1]["inputSchema"]["properties"]["image"]["type"],

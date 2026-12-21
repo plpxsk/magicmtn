@@ -1,8 +1,32 @@
 # Contributing to MagicMtn
 
-Start with the [local quickstart](docs/local-server.md) for a user workflow and the [Bazel guide](docs/bazel.md) for reusable engine and SDK targets.
+Start with the [local quickstart](docs/local-server.md) for a user workflow and the [Bazel guide](docs/bazel.md) for reusable engine and contract targets.
 
-To install the CLI, follow [Install from source](README.md#install-from-source). To build a provider outside this checkout, copy the [standalone provider example](sdk/examples/minimal-provider/README.md).
+To install the CLI, follow [Install from source](README.md#install-from-source). To build a provider outside this checkout, follow the [standalone provider example](https://github.com/useMagicMtn/provider-sdk/tree/main/examples/minimal-provider).
+
+## Provider SDK
+
+Develop the Rust provider interfaces, framework, and example in [provider-sdk](https://github.com/useMagicMtn/provider-sdk). MagicMtn owns the harness contracts in `core/contracts` and the canonical image lock in `core/data`.
+
+### Build a standalone provider
+
+From your provider’s Cargo project, add the published crates. [magicmtn-sdk](https://docs.rs/magicmtn-sdk/) defines the backend traits and [magicmtn-provider-framework](https://docs.rs/magicmtn-provider-framework/) runs the provider.
+
+```sh
+cargo add magicmtn-sdk magicmtn-provider-framework
+```
+
+### Upgrade the engine’s SDK dependencies
+
+Check the dependency sources in the [workspace manifest](Cargo.toml). The engine pins both crates to the same Git revision. To upgrade that pin, set both `rev` values to the same full commit SHA.
+
+For a workspace using crates.io, update both version requirements together in `[workspace.dependencies]`. To refresh the lockfile within those requirements, run `cargo update -p magicmtn-sdk -p magicmtn-provider-framework`. Check that both lockfile entries have registry sources and checksums.
+
+After either upgrade, run `cargo check --workspace` and `CARGO_BAZEL_REPIN=1 bazel test //...`, then review the Cargo and Bazel lockfile changes.
+
+### Build Registry packages
+
+Place each provider checkout in `../provider-NAME` and run `python3 scripts/build-provider-registry.py`. The builder uses each provider’s `Cargo.lock` and ignores local Cargo overrides. For providers that lock the SDK as path dependencies, place the SDK revision from their `SDK_REVISION` in `../provider-sdk`.
 
 ## Build and test
 

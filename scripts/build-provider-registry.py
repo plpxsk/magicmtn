@@ -46,6 +46,28 @@ def package(name, version, os_name, arch, executable, license_path, protocol_ver
     return target
 
 
+def stage_provider(provider, context):
+    """Keep developer Cargo overrides out of both native and Linux release builds."""
+    source = context / 'provider'
+    source.mkdir()
+    for filename in ['Cargo.toml', 'Cargo.lock', 'LICENSE']:
+        shutil.copy2(provider / filename, source / filename)
+    shutil.copytree(provider / 'src', source / 'src')
+
+    # Older providers lock the SDK as path dependencies, which have no source field.
+    packages = tomllib.loads((source / 'Cargo.lock').read_text())['package']
+    sdk_crates = {'magicmtn-sdk', 'magicmtn-provider-framework'}
+    local = {p['name'] for p in packages if p['name'] in sdk_crates and 'source' not in p}
+    if local:
+        patches = ['[patch.crates-io]']
+        for crate in sorted(local):
+            shutil.copytree(SOURCES / 'provider-sdk/rust' / crate, context / 'sdk' / crate)
+            patches.append(f'{crate} = {{ path = "../sdk/{crate}" }}')
+        (source / '.cargo').mkdir()
+        (source / '.cargo/config.toml').write_text('\n'.join(patches) + '\n')
+    return source
+
+
 def build_linux(name, arches):
     provider = provider_source(name)
     metadata = tomllib.loads((provider / 'Cargo.toml').read_text())['package']
@@ -54,15 +76,7 @@ def build_linux(name, arches):
     protocol = metadata.get('metadata', {}).get('magicmtn', {}).get('protocol-version', 1)
     with tempfile.TemporaryDirectory(prefix='magic-registry-build-') as temporary:
         context = Path(temporary)
-        source = context / 'provider'
-        source.mkdir()
-        for filename in ['Cargo.toml', 'Cargo.lock', 'LICENSE']:
-            shutil.copy2(provider / filename, source / filename)
-        shutil.copytree(provider / 'src', source / 'src')
-        for crate in ['magicmtn-sdk', 'magicmtn-provider-framework']:
-            shutil.copytree(ROOT / 'sdk/rust' / crate, context / 'sdk' / crate)
-        (source / '.cargo').mkdir()
-        (source / '.cargo/config.toml').write_text('[patch.crates-io]\nmagicmtn-sdk = { path = "../sdk/magicmtn-sdk" }\nmagicmtn-provider-framework = { path = "../sdk/magicmtn-provider-framework" }\n')
+        stage_provider(provider, context)
         targets = [f'{arch}-unknown-linux-musl' for arch in arches]
         target_options = ' '.join(f'--target {target}' for target in targets)
         exports = '\n'.join(
@@ -73,8 +87,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3-venv &&
 RUN python3 -m venv /opt/cross && /opt/cross/bin/pip install --no-cache-dir cargo-zigbuild==0.23.4 ziglang==0.14.1
 ENV PATH=/opt/cross/bin:$PATH
 RUN rustup target add {' '.join(targets)}
-COPY sdk /build/sdk
-COPY provider /build/provider
+COPY . /build/
 WORKDIR /build/provider
 RUN cargo zigbuild --locked --release {target_options}
 FROM scratch
@@ -94,19 +107,20 @@ FROM scratch
 def main():
     toolchain = tomllib.loads((ROOT / 'rust-toolchain.toml').read_text())['toolchain']['channel']
     cargo_build = ['cargo', f'+{toolchain}', 'build', '--release', '--locked']
-    for name in ['aws', 'apple-container', 'gcp', 'microsoft-mxc', 'modal', 'ollama']:
+    for name in ['aws', 'apple-container', 'baseten', 'e2b', 'gcp', 'microsoft-mxc', 'modal', 'ollama']:
         provider = provider_source(name)
-        subprocess.run(cargo_build, cwd=provider, check=True)
         metadata = tomllib.loads((provider / 'Cargo.toml').read_text())['package']
         version = metadata['version']
         executable = metadata['name']
         protocol = metadata.get('metadata', {}).get('magicmtn', {}).get('protocol-version', 1)
-        package(name, version, 'macos', 'aarch64', provider / 'target/release' / executable,
-                provider / 'LICENSE', protocol)
-        if name in ('aws', 'gcp', 'modal'):
+        with tempfile.TemporaryDirectory(prefix='magic-registry-build-') as temporary:
+            source = stage_provider(provider, Path(temporary))
+            subprocess.run(cargo_build, cwd=source, check=True)
+            package(name, version, 'macos', 'aarch64', source / 'target/release' / executable,
+                    source / 'LICENSE', protocol)
+        if name in ('aws', 'baseten', 'e2b', 'gcp', 'modal'):
             build_linux(name, ['x86_64', 'aarch64'])
     build_linux('firecracker', ['x86_64', 'aarch64'])
-    build_linux('nvx', ['x86_64'])
     print(OUT)
 
 

@@ -4,24 +4,71 @@ slug: /open-source/guides/modal-firecracker
 description: Run MagicMtn-managed Pi in a local Firecracker VM with inference in your own Modal account.
 ---
 
-Run MagicMtn-managed Pi inside a local Firecracker microVM and send its inference requests to Modal. MagicMtn Canonical is the default machine image; MagicMtn manages Pi, the model endpoint, and the sandbox lifecycle.
+Run Pi in a Firecracker microVM on your Linux host and send model requests to your Modal account. If your host lacks KVM, you can run both the sandbox and inference on Modal.
 
-## Before you start
+## Check KVM access
 
-[Install the MagicMtn CLI](../../cli-basics.md#install) on your Linux host. Set up Firecracker, access to `/dev/kvm`, Python, and OpenSSH using the [Firecracker provider's host and guest configuration guide](https://github.com/useMagicMtn/provider-firecracker/blob/main/USAGE.md#host-and-guest-configuration). Prepare a Canonical kernel and ext4 root filesystem, SSH access, and a TAP network slot using that guide. Save the provider configuration as `$HOME/.config/magicmtn/firecracker.json`.
+You can install the Firecracker provider on Linux without KVM. Starting a microVM requires read/write access to `/dev/kvm`.
 
-Run the commands and Pi on that Linux host. Have your Modal workspace token ready. If you are signed in to MagicMtn Cloud, run `magic logout` to switch to your local installation.
+Run this check on the Linux host as the user who will start the MagicMtn server.
 
-## Install Modal and set up access
+```sh
+if [ ! -c /dev/kvm ]; then
+  echo "KVM device missing"
+elif [ -r /dev/kvm ] &&
+     [ -w /dev/kvm ]; then
+  echo "KVM device accessible"
+else
+  echo "KVM access denied"
+fi
+```
 
-Install the Modal and Firecracker providers:
+- **KVM device accessible** — Choose Firecracker when you [start the local server](#start-the-local-server).
+- **KVM device missing** — On a cloud VM or CI runner, choose a host that supports nested virtualization and exposes `/dev/kvm`, or choose a Modal sandbox when you [start the local server](#start-the-local-server). On bare metal, check that hardware virtualization and KVM are enabled.
+- **KVM access denied** — Ask the host administrator to grant your server user read/write access to `/dev/kvm`. If they add you to the `kvm` group, sign in again and repeat the check.
+
+## Start the local server
+
+[Install the MagicMtn CLI](../../cli-basics.md#install) on the Linux host. If you're signed in to MagicMtn Cloud, run `magic logout` to switch to your local installation.
+
+Choose one setup below. Keep the server running in this terminal.
+
+### Set up Firecracker
 
 ```sh
 magic provider install modal
 magic provider install firecracker
+magic --local images list \
+  --format json
 ```
 
-Create a [Modal workspace API token](https://modal.com/docs/guide/workspaces) with access to manage endpoints and Proxy Tokens. Save its values as `modal-credentials.json`:
+Find the Canonical image for your host architecture. Follow the [Firecracker host and guest setup guide](https://github.com/useMagicMtn/provider-firecracker/blob/main/USAGE.md#host-and-guest-configuration) to configure the host and save `$HOME/.config/magicmtn/firecracker.json`.
+
+- Install Firecracker, Python 3.9 or later, OpenSSH, and `resize2fs` on the host.
+- Prepare a kernel and an ext4 root filesystem for the Canonical image. Set `images.canonical.reference` to its repository and digest in the form `REPOSITORY@DIGEST`.
+- Configure SSH access and one TAP network interface per concurrent VM. The guest needs Pi, the MagicMtn sandbox agent, and a writable `/computer` directory.
+
+```sh
+dir="$HOME/.config/magicmtn"
+export MAGICMTN_FIRECRACKER_CONFIG=\
+"$dir/firecracker.json"
+magic server start
+```
+
+Next, [connect your Modal workspace](#configure-modal).
+
+### Use a Modal sandbox
+
+Modal runs the sandbox in your account, so you can skip local VM, image, and network setup.
+
+```sh
+magic provider install modal
+magic server start
+```
+
+## Configure Modal
+
+Open a second terminal on the same host. Create a [Modal workspace API token](https://modal.com/docs/guide/workspaces) with access to manage endpoints and Proxy Tokens. Save its values in `modal-credentials.json`.
 
 ```json
 {
@@ -30,47 +77,48 @@ Create a [Modal workspace API token](https://modal.com/docs/guide/workspaces) wi
 }
 ```
 
-In a terminal you will keep open, select the Firecracker configuration and start the local server:
+Connect MagicMtn to your Modal workspace.
 
 ```sh
-export MAGICMTN_FIRECRACKER_CONFIG="$HOME/.config/magicmtn/firecracker.json"
-magic server start
+magic provider configure modal \
+  --secret-file ./modal-credentials.json
 ```
 
-In another terminal on the same host, configure Modal:
+## Prepare the Canonical image
+
+Run the command for your chosen sandbox. Canonical is the default Linux image for Pi.
+
+**Firecracker** checks the kernel and root filesystem you prepared and saves the image mapping. Each VM gets a private writable copy of the disk.
 
 ```sh
-magic provider configure modal --secret-file ./modal-credentials.json
+magic images prepare canonical \
+  --provider firecracker
 ```
 
-This establishes access to your Modal account. Selecting a model provisions its inference endpoint and credentials.
-
-## Prepare local isolation with Firecracker
-
-Make the prepared Canonical VM image available to MagicMtn:
+**Modal** prepares the image in your Modal workspace.
 
 ```sh
-magic images prepare canonical --provider firecracker
+magic images prepare canonical \
+  --provider modal
 ```
 
-MagicMtn validates the configured Canonical kernel and root filesystem and saves the image selection for the Firecracker backend. Each new computer gets its own writable copy of the root filesystem and a prepared network slot.
+## Run Pi
 
-## Run MagicMtn-managed Pi
-
-Install the Pi integration and open Pi:
+Install the Pi integration and open Pi.
 
 ```sh
 magic agents install pi
 pi
 ```
 
-Run `/magic default` and select **Kimi K3** with **Modal** as the inference provider. Run `/magic new` and choose **Firecracker** as the sandbox backend.
+1. Run `/magic default` and select a model with **Modal** as its inference provider.
+2. Run `/magic new` and choose the sandbox you prepared, **Firecracker** or **Modal**.
 
-MagicMtn starts Pi inside the local Firecracker VM and routes model requests to your Modal endpoint. Pi's commands and file edits run inside the VM, with `/computer` as the working directory.
-
-Ask Pi to work in its isolated workspace:
+Pi runs commands and edits files in the sandbox's `/computer` directory. Try this prompt.
 
 > Create a Python script in /computer that prints the first 20 Fibonacci numbers, run it, and show me the output.
+
+To go further, [run an isolated test suite](isolated-test-suite.md) for a project in the same workspace.
 
 ## Disconnect and resume
 
@@ -78,7 +126,9 @@ Press **Ctrl+]** to disconnect while Pi keeps running. Open Pi again, run `/magi
 
 ## Clean up
 
-Use `/magic view` and choose **Terminate** to delete the VM and its workspace files and release its network slot. After terminating your computers, stop the local server:
+Save any files you want to keep before choosing **Terminate** in `/magic view`. Termination deletes the sandbox and its workspace files. For Firecracker, it also releases the network slot.
+
+After terminating your computers, stop the local server.
 
 ```sh
 magic server stop

@@ -71,7 +71,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: canonical-image-lock
-          path: sdk/rust/magicmtn-sdk/src/canonical-image.json
+          path: core/data/canonical-image.json
           if-no-files-found: error
           retention-days: 14
       - name: Register the verified amd64 release with MagicMtn Cloud
@@ -81,7 +81,7 @@ jobs:
           set -eu
           test -n "$PUBLICATION_TOKEN"
           jq -ce --argjson run "$GITHUB_RUN_NUMBER" --argjson attempt "$GITHUB_RUN_ATTEMPT" '{publication_sequence:($run*1000000+$attempt),digest:.manifests["linux/amd64"]}' \
-            sdk/rust/magicmtn-sdk/src/canonical-image.json | \
+            core/data/canonical-image.json | \
             curl --fail-with-body --retry 4 --retry-all-errors --max-time 30 \
               -H "Authorization: Bearer $PUBLICATION_TOKEN" -H 'Content-Type: application/json' \
               --data-binary @- https://api.magicmtn.ai/v1/canonical/publications

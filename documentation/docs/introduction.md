@@ -10,13 +10,13 @@ MagicMtn provides inference and sandboxed compute for agents. Use MagicMtn Cloud
 
 Start managed agent workspaces, connect tools and repositories, and share resources with your team. MagicMtn operates the service and provisions the compute.
 
-[Get started with MagicMtn Cloud](./cloud/index.md).
+[Get started with MagicMtn Cloud](./cloud/index.md) or learn [how egress rules control internet access](./egress.md).
 
 ## Open source and self-hosting
 
 Run MagicMtn on your developer machine or an internal host. Install providers for local runtimes or resources in your own infrastructure accounts, then use the CLI and Web UI to manage sandboxes.
 
-[Get started with open source MagicMtn](./open-source/index.md).
+[Start on your computer](./open-source/index.md) or [host a shared workspace](./open-source/self-hosting/index.md) for your team.
 
 ## CLI
 

@@ -1,14 +1,14 @@
 # Release MagicMtn Canonical
 
-Canonical is built from `images/canonical/Containerfile` and published to the public OCI repository `ghcr.io/usemagicmtn/canonical`. It includes the sandbox runtime and pinned Pi, Codex, and OpenCode installations.
+Canonical is built from `images/canonical/Containerfile` and published to the public OCI repository `ghcr.io/usemagicmtn/canonical`. It includes pinned Pi, Codex, Claude Code, and OpenCode installations and the [MagicMtn sandbox runtime](../runtime/README.md).
 
 ## Release with the CLI
 
-Run **Publish Canonical image** on `main` when updating the image. It builds and smoke-tests Linux ARM64 and AMD64 images on native runners, publishes them to GHCR, verifies anonymous access, and produces a `canonical-image-lock` artifact. Commit that artifact as `sdk/rust/magicmtn-sdk/src/canonical-image.json`.
+Run **Publish Canonical image** on `main` when updating the image. It builds and smoke-tests Linux ARM64 and AMD64 images on native runners, publishes them to GHCR, verifies anonymous access, and produces a `canonical-image-lock` artifact. Commit that artifact as `core/data/canonical-image.json`.
 
 Run **Publish CLI binaries** on `main` to release the CLI. It verifies anonymous access to both committed image digests before building. Every CLI binary embeds the same committed lock, keeping release source clean and image selection consistent with Cloud’s pinned source revision.
 
-The lock is `sdk/rust/magicmtn-sdk/src/canonical-image.json`. It maps OCI platforms to immutable manifest digests. The local image catalog includes Canonical by default. `magic --local images prepare canonical --provider PROVIDER` selects and prepares the platform supported by that provider. Apple Container uses the host architecture; Modal uses AMD64. Local CLI and MCP creation use the server's default, which is frozen in the sandbox record before the provider launches it. Replaying an existing creation intent retains its saved digest.
+The lock is `core/data/canonical-image.json`. It maps OCI platforms to immutable manifest digests. The local image catalog includes Canonical by default. `magic --local images prepare canonical --provider PROVIDER` selects and prepares the platform supported by that provider. Apple Container uses the host architecture; Modal uses AMD64. Local CLI and MCP creation use the server's default, which is frozen in the sandbox record before the provider launches it. Replaying an existing creation intent retains its saved digest.
 
 ## GHCR access
 
@@ -49,7 +49,7 @@ magic --local computer new --image my-dev --provider modal
 
 The source tag is resolved once to immutable platform manifests. Preparation imports and validates the selected platform on the provider, saves its artifact ID locally, and reuses it on repeated calls. Prepared records are scoped to the connection, configuration generation, provider binary, platform, and digest. Canonical is refreshed when the local server starts with a new bundled release; existing sandbox records keep their launch image and provider configuration.
 
-Custom images provide Python, Pi, `/bin/sh`, an executable `/usr/local/bin/magicmtn-sandbox-agent`, and a `sandbox` user with UID and GID 10001 that can write to `/workspace`. Build your image independently using [runtime/install.sh](../runtime/install.sh); editing or extending Canonical is optional. A preparation failure leaves the image unavailable for named-image launches.
+Custom images provide Python, Pi, `/bin/sh`, an executable `/usr/local/bin/magicmtn-sandbox-agent`, and a `sandbox` user with UID and GID 10001 that can write to `/computer`. Build your image independently using [runtime/install.sh](../runtime/install.sh); editing or extending Canonical is optional. A preparation failure leaves the image unavailable for named-image launches.
 
 `magic --local images list` shows the registered image catalog and preparation status per provider. `magic images list` shows enabled images in your Cloud workspace. Legacy providers that use preconfigured VM root filesystems or snapshots continue to accept explicit image references through their existing launch interface.
 

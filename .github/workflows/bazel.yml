@@ -32,7 +32,7 @@ jobs:
           disk-cache: true
           repository-cache: true
           cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      - name: Build and test the engine and SDK
+      - name: Build and test the engine and contracts
         run: bazel test //...
       - name: Check dependency locks
         run: git diff --exit-code -- Cargo.lock Cargo.Bazel.lock

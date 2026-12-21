@@ -6,6 +6,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+pub use magicmtn_engine::image_registry::canonical;
 use magicmtn_engine::{
     sandbox_images::{self, Manifests},
     sandbox_storage::{sqlite::Database, Store},
@@ -21,6 +22,10 @@ use sha2::{Digest, Sha256};
 use std::{path::Path as FilePath, sync::Arc, time::Duration};
 
 async fn open(directory: &FilePath) -> Result<Database> {
+    ensure!(
+        !directory.join("postgres-sandboxes").exists(),
+        "PostgreSQL sandbox images are configured on the provider connection"
+    );
     std::fs::create_dir_all(directory)?;
     #[cfg(unix)]
     {
@@ -434,6 +439,19 @@ mod tests {
                 },
             );
         }
+        for (tag, document) in [
+            ("duplicate", json!({"manifests":[entries[0],entries[0]]})),
+            ("invalid", json!({"config":{"digest":"sha256:short"}})),
+            (
+                "unsupported",
+                json!({"manifests":[{"platform":{"os":"other","architecture":"arm64"}}]}),
+            ),
+        ] {
+            resources.insert(
+                format!("/v2/test/dev/manifests/{tag}"),
+                serde_json::to_vec(&document).unwrap(),
+            );
+        }
         let index = serde_json::to_vec(&json!({"manifests":entries})).unwrap();
         let root_digest = digest(&index);
         resources.insert("/v2/test/dev/manifests/1".to_owned(), index.clone());
@@ -449,6 +467,18 @@ mod tests {
             let address=registry_address.clone();
             async move {
                 let path=uri.0.path();
+                if path.ends_with("/unsafe-realm") {
+                    return axum::response::Response::builder().status(StatusCode::UNAUTHORIZED)
+                        .header("www-authenticate",r#"Bearer realm="http://example.test/token""#)
+                        .body(Body::empty()).unwrap();
+                }
+                if path.ends_with("/unsafe-redirect") {
+                    return axum::response::Response::builder().status(StatusCode::TEMPORARY_REDIRECT)
+                        .header("location","http://example.test/blob").body(Body::empty()).unwrap();
+                }
+                if path.ends_with("/oversized") {
+                    return axum::response::Response::builder().body(Body::from(vec![0u8;4*1024*1024+1])).unwrap();
+                }
                 if path=="/token" { return axum::response::Response::builder().body(Body::from(r#"{"token":"fixture-token"}"#)).unwrap(); }
                 if let Some(digest)=path.strip_prefix("/cdn/") {
                     assert!(!headers.contains_key("authorization"),"registry token leaked to blob storage");
@@ -500,6 +530,20 @@ mod tests {
     async fn incorrect_digest_is_rejected_before_registration() {
         let (source, _, _, server) = registry_fixture().await;
         let directory = tempfile::tempdir().unwrap();
+        for (tag, reason) in [
+            ("unsafe-realm", "invalid registry authentication realm"),
+            ("unsafe-redirect", "invalid registry redirect"),
+            ("oversized", "manifest is too large"),
+            ("duplicate", "duplicate platform images"),
+            ("invalid", "invalid registry descriptor digest"),
+            ("unsupported", "no supported Linux platform"),
+            ("missing", "could not retrieve image"),
+        ] {
+            let error = add(directory.path(), "bad", &format!("{source}:{tag}"))
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains(reason), "{error}");
+        }
         assert!(add(
             directory.path(),
             "bad",
@@ -521,6 +565,9 @@ mod tests {
     async fn implicit_tags_and_invalid_names_are_rejected_without_registry_access() {
         for source in [
             "alpine",
+            "-name:1",
+            "image:",
+            "org/../name:1",
             "ghcr.io/example/dev",
             "https://example/image:1",
             "example/image@not-a-digest",
@@ -528,6 +575,12 @@ mod tests {
             assert!(resolve(source).await.is_err(), "{source}");
         }
         let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("postgres-sandboxes"), "").unwrap();
+        assert!(catalog(directory.path())
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("PostgreSQL"));
         assert!(add(directory.path(), "canonical", "no-network:1")
             .await
             .is_err());
@@ -552,9 +605,10 @@ mod tests {
                 SandboxOperation::Create,
                 SandboxOperation::ExecBounded,
                 SandboxOperation::Terminate,
-            ]),
+            ])
+            .with_egress(),
         };
-        let image = magicmtn_sdk::image_registry::canonical("linux/amd64").unwrap();
+        let image = canonical("linux/amd64").unwrap();
         let prepared = json!({"kind":"prepared_image","value":{"image":image,"platform":"linux/amd64","artifact":"fixture-image","configuration":{}}});
         let script = format!(
             r#"#!/bin/sh
@@ -593,6 +647,24 @@ done
         db.bootstrap(&registry).await.unwrap();
         sandbox_images::seed(&db).await.unwrap();
         let app = super::router(db.clone(), registry.clone());
+        let missing = request(
+            &app,
+            "/v1/images/canonical/prepare",
+            json!({"provider":"missing"}),
+        )
+        .await;
+        assert_eq!(missing.0, StatusCode::BAD_REQUEST);
+        let list = app
+            .clone()
+            .oneshot(Request::get("/v1/images").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(list.status(), StatusCode::OK);
+        let bytes = to_bytes(list.into_body(), 1024 * 1024).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&bytes).unwrap()["images"][0]["name"],
+            "canonical"
+        );
         async fn request(app: &Router, path: &str, body: Value) -> (StatusCode, Value) {
             let response = app
                 .clone()
