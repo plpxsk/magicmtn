@@ -4,7 +4,7 @@
 {% block content %}
 <a class="back-link" href="/compute/computers">← Computers</a>
 <div class="page-heading"><h1 class="computer-title">{{ computer.id }}</h1></div>
-<div class="computer-detail" id="computer-detail" hx-get="/compute/computers/{{ computer.id }}" hx-trigger="every 5s" hx-select="#computer-detail" hx-swap="outerHTML">
+<div class="computer-detail">
 <section class="list-panel" aria-label="Computer">
   <dl class="detail-list">
     <div><dt>Status</dt><dd class="computer-state">{% include "shared/computer_status.html" %}</dd></div>
@@ -20,9 +20,7 @@
     {% if !computer.details.repositories.is_empty() %}<div><dt>Repositories</dt><dd>{% for repository in computer.details.repositories %}<code>{{ repository }}</code>{% if !loop.last %}, {% endif %}{% endfor %}</dd></div>{% endif %}
   </dl>
 </section>
-{% if computer.pi_session || computer.status == "running" %}
-<section class="list-panel computer-views-section" aria-label="Views">{% include "shared/computer_views.html" %}</section>
-{% endif %}
+{% if computer.status == "running" %}{% include "shared/computer_processes.html" %}{% endif %}
 </div>
 {% endblock %}
-{% block extensions %}<script src="/static/computer-views.js" defer></script>{% endblock %}
+{% block extensions %}<script src="/static/computer-processes.js" defer></script>{% endblock %}

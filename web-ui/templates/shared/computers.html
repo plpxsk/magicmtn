@@ -3,7 +3,7 @@
 {% block breadcrumb %}Compute{% endblock %}
 {% block content %}
 <div class="page-heading"><h1>Computers</h1></div>
-<section class="list-panel" id="computer-list" aria-label="Computers" hx-get="/compute/computers" hx-trigger="every 5s" hx-select="#computer-list" hx-swap="outerHTML">
+<section class="list-panel" aria-label="Computers">
   {% if computers.is_empty() %}
   <div class="agent-row"><p>No computers. Create one with <code>magic computer new</code>.</p></div>
   {% else %}
@@ -13,10 +13,8 @@
     <p class="computer-state">{% include "shared/computer_status.html" %}{% if !computer.template.is_empty() %}<span class="computer-image">{{ computer.template.trim_start_matches("image:") }}</span>{% endif %}</p>
     {% if let Some(notes) = computer.notes %}<p>{{ notes }}</p>{% endif %}
     <p class="row-meta">{% if let Some(created) = computer.created_at %}<span>Created <time datetime="{{ created }}" data-local-time="minute">{{ created }}</time></span>{% endif %}{% if let Some(ended) = computer.details.ended_at %}<span>Ended <time datetime="{{ ended }}" data-local-time="minute">{{ ended }}</time>{% if let Some(reason) = computer.end_reason() %} · {{ reason }}{% endif %}</span>{% endif %}{% if let Some(provider) = computer.details.provider %}<span>{{ provider }}</span>{% endif %}</p>
-    {% if computer.pi_session || computer.status == "running" %}{% include "shared/computer_views.html" %}{% endif %}
   </div></article>
   {% endfor %}
   {% endif %}
 </section>
 {% endblock %}
-{% block extensions %}<script src="/static/computer-views.js" defer></script>{% endblock %}

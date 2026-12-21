@@ -44,12 +44,6 @@ pub struct Computer {
     pub runtime_state: Option<String>,
     pub runtime_checked_at: Option<String>,
     pub initiator_type: Option<String>,
-    /// What the computer's Pi session is doing: `working` or `idle`.
-    #[serde(skip)]
-    pub activity: Option<&'static str>,
-    /// Whether the computer has a Pi session terminal to stream.
-    #[serde(skip)]
-    pub pi_session: bool,
     /// Host-supplied details that are not part of the stored record.
     #[serde(skip)]
     pub details: ComputerDetails,
@@ -150,15 +144,6 @@ mod tests {
         assert_eq!(duration(2 * 86400 + 3 * 3600 + 60), "2d 3h");
     }
 
-    #[test]
-    fn codes_read_as_sentences() {
-        assert_eq!(
-            sentence("provider_status_unsupported"),
-            "Provider status unsupported"
-        );
-        assert_eq!(sentence(""), "");
-    }
-
     fn computer(record: serde_json::Value) -> Computer {
         serde_json::from_value(record).unwrap()
     }
@@ -214,15 +199,23 @@ mod tests {
         let page = ComputerPage { computer: ended }.render().unwrap();
         assert!(page.contains("native 1.0.0"));
         assert!(page.contains("octo/repo"));
-        let mut running = computer(serde_json::json!({"id": "d", "status": "running"}));
-        running.activity = Some("working");
-        running.pi_session = true;
-        let list = Computers {
-            computers: vec![running],
+        assert!(!page.contains("Show processes"));
+
+        let running = || computer(serde_json::json!({"id": "d", "status": "running"}));
+        let page = ComputerPage {
+            computer: running(),
         }
         .render()
         .unwrap();
-        assert!(list.contains("d"));
+        assert!(page.contains("Show processes"));
+        assert!(page.contains("/compute/computers/d/processes"));
+        let list = Computers {
+            computers: vec![running()],
+        }
+        .render()
+        .unwrap();
+        assert!(list.contains("/compute/computers/d"));
+        assert!(!list.contains("Show processes"));
     }
 }
 
@@ -277,7 +270,7 @@ pub fn assets() -> Router {
     asset!("templates.js", "application/javascript");
     asset!("app.css", "text/css; charset=utf-8");
     asset!("dashboard.js", "text/javascript; charset=utf-8");
-    asset!("computer-views.js", "text/javascript; charset=utf-8");
+    asset!("computer-processes.js", "text/javascript; charset=utf-8");
     asset!("favicon.svg", "image/svg+xml");
     asset!("fonts/DMMono-Medium.woff2", "font/woff2");
     asset!("fonts/DMMono-Regular.woff2", "font/woff2");
